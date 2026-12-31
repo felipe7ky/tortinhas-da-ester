@@ -34,6 +34,9 @@ const TortinhasEngine = (() => {
   };
 
   function getProductImage(prodOrId, nomeFallback = "") {
+    if (typeof prodOrId === "object" && prodOrId && prodOrId.foto) {
+      return prodOrId.foto;
+    }
     const id = typeof prodOrId === "string" ? prodOrId : (prodOrId && prodOrId.id) || "";
     const nome = (typeof prodOrId === "object" && prodOrId ? prodOrId.nome : nomeFallback) || "";
     if (id && PRODUCT_IMAGES[id]) return PRODUCT_IMAGES[id];
@@ -45,6 +48,56 @@ const TortinhasEngine = (() => {
     if (n.includes("lolita")) return PRODUCT_IMAGES.prod_lolita;
     if (n.includes("frango") || n.includes("empada")) return PRODUCT_IMAGES.prod_frango;
     return "";
+  }
+
+  /**
+   * Resizes & center-crops any uploaded photo (camera/gallery) to a crisp 280x280 JPEG Data URL
+   * small enough (< 35 KB) to sync directly inside Google Sheets across all devices.
+   */
+  function compressProductPhoto(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith("image/")) {
+        reject(new Error("Selecione um arquivo de imagem válido (JPG, PNG, WEBP ou HEIC)."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Falha ao ler a foto selecionada."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Não foi possível processar esta imagem. Tente formato JPG ou PNG."));
+        img.onload = () => {
+          const size = 280;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          // Center square crop
+          const minSide = Math.min(img.width, img.height);
+          const sx = Math.floor((img.width - minSide) / 2);
+          const sy = Math.floor((img.height - minSide) / 2);
+          ctx.fillStyle = "#f7f4ee";
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+          let quality = 0.76;
+          let dataUrl = canvas.toDataURL("image/jpeg", quality);
+          while (dataUrl.length > 36000 && quality > 0.35) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+          }
+          if (dataUrl.length > 46000) {
+            // Fallback slightly smaller dimension if photo is extremely complex
+            canvas.width = 220;
+            canvas.height = 220;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 220, 220);
+            dataUrl = canvas.toDataURL("image/jpeg", 0.65);
+          }
+          resolve(dataUrl);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   const DEFAULT_PRODUCTS = [
@@ -833,6 +886,7 @@ const TortinhasEngine = (() => {
     PAYMENT_METHODS,
     PRODUCT_IMAGES,
     getProductImage,
+    compressProductPhoto,
     DEFAULT_PRODUCTS,
     DEFAULT_CONFIG,
     createEmptyDb,
