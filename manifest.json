@@ -4,8 +4,8 @@
   "description": "Sistema profissional de controle de vendas, estoque semanal, gastos, lucros e fiado integrado ao Google Sheets e Drive.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#fdf8f3",
-  "theme_color": "#9a3412",
+  "background_color": "#f6f7f2",
+  "theme_color": "#556b2f",
   "orientation": "portrait-primary",
   "icons": [
     {
