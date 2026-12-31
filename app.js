@@ -479,7 +479,7 @@
         <div class="card-header">
           <h2>📋 Vendas de Hoje (${E.formatDateBR(today)})</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <span class="badge badge-muted">${todaySales.length} pedidos</span>
+            <span class="badge badge-muted">${todaySales.length} ${todaySales.length === 1 ? "pedido" : "pedidos"}</span>
             <span class="badge badge-green">Recebido: ${E.formatBRL(todayRec)}</span>
             ${todayPend > 0 ? `<span class="badge badge-amber">Pendente: ${E.formatBRL(todayPend)}</span>` : ""}
             <span class="badge badge-blue">Total: ${E.formatBRL(todayRev)}</span>
@@ -1104,7 +1104,7 @@
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <span class="badge badge-muted">${list.length} pedidos (${sumUnits} un.)</span>
+          <span class="badge badge-muted">${list.length} ${list.length === 1 ? "pedido" : "pedidos"} (${sumUnits} un.)</span>
           <span class="badge badge-blue">Faturado: ${E.formatBRL(sumTotal)}</span>
           <span class="badge badge-green">Recebido: ${E.formatBRL(sumPago)}</span>
           ${sumPend > 0 ? `<span class="badge badge-amber">Pendente: ${E.formatBRL(sumPend)}</span>` : ""}
