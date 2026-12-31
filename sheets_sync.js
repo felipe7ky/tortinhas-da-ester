@@ -43,7 +43,7 @@ const SheetsSync = (() => {
     ],
     SYS_Produtos: [
       "id", "nome", "categoria", "preco_venda", "custo_unitario", "cor",
-      "emoji", "ativo", "ordem", "updated_at", "deleted"
+      "emoji", "ativo", "ordem", "updated_at", "deleted", "foto"
     ],
     SYS_Pagamentos: [
       "id", "data", "hora", "cliente", "venda_id", "valor", "forma_pgto",
@@ -557,7 +557,8 @@ const SheetsSync = (() => {
         ativo: r.ativo === "" ? true : parseBool(r.ativo),
         ordem: parseNum(r.ordem),
         updated_at: String(r.updated_at || "2026-01-01T00:00:00.000Z"),
-        deleted: parseBool(r.deleted)
+        deleted: parseBool(r.deleted),
+        foto: String(r.foto || "")
       }));
 
     const pagamentos = rowsToObjects(rawTabs.SYS_Pagamentos, SCHEMAS.SYS_Pagamentos)
@@ -637,7 +638,8 @@ const SheetsSync = (() => {
           num2(p.preco_venda), num2(p.custo_unitario),
           p.cor || "#d97706", p.emoji || "🥧",
           p.ativo !== false ? "TRUE" : "FALSE", Number(p.ordem || 0),
-          p.updated_at || "", p.deleted ? "TRUE" : "FALSE"
+          p.updated_at || "", p.deleted ? "TRUE" : "FALSE",
+          String(p.foto || "").slice(0, 48000)
         ])
       ],
       SYS_Pagamentos: [
