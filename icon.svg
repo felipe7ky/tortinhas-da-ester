@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c2410c"/>
+      <stop offset="100%" stop-color="#7c2d12"/>
+    </linearGradient>
+    <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- Pie base -->
+  <path d="M26 68 L36 96 C38 101 43 104 49 104 L79 104 C85 104 90 101 92 96 L102 68 Z" fill="url(#crust)"/>
+  <!-- Scalloped crust rim -->
+  <path d="M20 66 C20 58 30 56 36 60 C42 54 52 54 58 59 C64 53 74 53 80 59 C86 55 96 56 102 60 C108 58 108 68 102 72 L26 72 C20 72 20 68 20 66 Z" fill="#f59e0b"/>
+  <!-- Sweet condensed milk filling dome -->
+  <path d="M30 62 C34 42 50 34 64 34 C78 34 94 42 98 62 Z" fill="url(#cream)"/>
+  <!-- Berry/chocolate swirl on top -->
+  <circle cx="64" cy="40" r="8" fill="#be123c"/>
+  <circle cx="61" cy="37" r="2.5" fill="#fda4af" opacity="0.8"/>
+  <!-- Subtle shine lines -->
+  <path d="M44 78 L47 94 M64 78 L64 95 M84 78 L81 94" stroke="#92400e" stroke-width="3" stroke-linecap="round" opacity="0.35"/>
+</svg>
