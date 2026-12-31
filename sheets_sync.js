@@ -273,8 +273,8 @@ const SheetsSync = (() => {
           properties: {
             title,
             tabColorStyle: title === SUMMARY_SHEET
-              ? { rgbColor: { red: 0.76, green: 0.25, blue: 0.05 } }
-              : { rgbColor: { red: 0.16, green: 0.45, blue: 0.35 } },
+              ? { rgbColor: { red: 0.33, green: 0.42, blue: 0.18 } }
+              : { rgbColor: { red: 0.42, green: 0.52, blue: 0.24 } },
             gridProperties: { frozenRowCount: 1 }
           }
         }
@@ -324,7 +324,7 @@ const SheetsSync = (() => {
               range: { sheetId: sid, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: SCHEMAS[title].length },
               cell: {
                 userEnteredFormat: {
-                  backgroundColor: { red: 0.48, green: 0.18, blue: 0.07 },
+                  backgroundColor: { red: 0.33, green: 0.42, blue: 0.18 },
                   textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }
                 }
               },
@@ -383,7 +383,7 @@ const SheetsSync = (() => {
             range: { sheetId: summarySheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 4 },
             cell: {
               userEnteredFormat: {
-                backgroundColor: { red: 0.60, green: 0.20, blue: 0.07 },
+                backgroundColor: { red: 0.33, green: 0.42, blue: 0.18 },
                 textFormat: { bold: true, fontSize: 12, foregroundColor: { red: 1, green: 1, blue: 1 } }
               }
             },
@@ -1119,15 +1119,15 @@ const SheetsSync = (() => {
     return sales;
   }
 
-  async function readLegacyBase(spreadsheetId) {
+  async function readLegacyBase(spreadsheetId, { fromMonth = 8 } = {}) {
     const id = spreadsheetId || loadConfig().spreadsheetId;
     const meta = await getSpreadsheetMeta(id);
     const available = new Set((meta.sheets || []).map((s) => s.properties.title));
-    const pre = window.__TORTINHAS_CONFIG__ || {};
-    const targets = (pre.legacySheetNames || Object.keys(MONTH_MAP)).filter((t) => available.has(t));
+    const targets = Object.keys(MONTH_MAP)
+      .filter((t) => MONTH_MAP[t] >= fromMonth && available.has(t));
 
     if (targets.length === 0) {
-      throw new Error("Nenhuma aba histórica (VENDAS JUNHO..DEZEMBRO) encontrada nesta planilha.");
+      throw new Error("Nenhuma aba histórica (VENDAS AGOSTO..DEZEMBRO) encontrada nesta planilha.");
     }
 
     const ranges = targets.map((t) => `'${t}'!A1:AZ220`).join("&ranges=");
