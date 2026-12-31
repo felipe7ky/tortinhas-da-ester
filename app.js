@@ -1945,6 +1945,10 @@
     const products = E.activeProdutos(db);
     const est = existing ? (existing.estoque || {}) : {};
     const defaultName = `Semana ${E.formatDateBR(E.todayISO())}`;
+    const existingExpenses = existing
+      ? E.activeGastos(db).filter((g) => g.lote_id === existing.id)
+      : [];
+    const draftNewExpenses = []; // [{ uid, categoria, descricao, valor, forma_pgto }]
 
     openModal({
       title: existing ? `✏️ Editar Lote — ${existing.nome}` : "📦 Novo Lote Semanal",
@@ -1959,21 +1963,72 @@
             <input type="date" id="ltStart" value="${E.escapeHtml(existing ? existing.data_inicio : E.todayISO())}" />
           </div>
         </div>
-        <div style="font-size:0.82rem;font-weight:700;color:var(--text-muted);margin:6px 0 8px;">Quantas unidades você trouxe de cada sabor?</div>
-        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;">
-          ${products.map((p) => `
-            <div style="background:var(--surface-alt);padding:8px 10px;border-radius:10px;">
-              <label style="font-size:0.8rem;font-weight:700;display:block;margin-bottom:4px;">${p.emoji} ${E.escapeHtml(p.nome)}</label>
-              <input type="number" min="0" step="1" data-lote-prod="${E.escapeHtml(p.id)}" value="${Number(est[p.id] || 0)}" />
-            </div>
-          `).join("")}
+
+        <div style="font-size:0.82rem;font-weight:700;color:var(--text-muted);margin:4px 0 8px;">Quantas unidades você trouxe de cada sabor?</div>
+        <div class="lote-prod-grid">
+          ${products.map((p) => {
+            const qty = Number(est[p.id] || 0);
+            const imgUrl = E.getProductImage(p);
+            return `
+              <div class="lote-prod-card ${qty > 0 ? "has-qty" : ""}" data-lote-card="${E.escapeHtml(p.id)}">
+                <div class="lote-prod-head">
+                  ${imgUrl
+                    ? `<img class="lote-prod-img" src="${E.escapeHtml(imgUrl)}" alt="${E.escapeHtml(p.nome)}" />`
+                    : `<div class="lote-prod-emoji">${E.escapeHtml(p.emoji || "🥧")}</div>`
+                  }
+                  <div class="lote-prod-info">
+                    <div class="lote-prod-name" title="${E.escapeHtml(p.nome)}">${E.escapeHtml(p.nome)}</div>
+                    <div class="lote-prod-price num">${E.formatBRL(p.preco_venda)} / un.</div>
+                  </div>
+                </div>
+                <div class="lote-qty-row">
+                  <button type="button" class="lote-qty-btn minus" data-lt-dec="${E.escapeHtml(p.id)}" aria-label="Diminuir">−</button>
+                  <input type="number" min="0" step="1" data-lote-prod="${E.escapeHtml(p.id)}" data-lote-price="${Number(p.preco_venda || 0)}" value="${qty}" />
+                  <button type="button" class="lote-qty-btn plus" data-lt-inc="${E.escapeHtml(p.id)}" aria-label="Aumentar">+</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Custo estimado (se não lançar gastos separados)</label>
-            <input type="number" step="0.50" min="0" id="ltCost" value="${existing ? Number(existing.custo_estimado || 0) : ""}" placeholder="Opcional (R$)" />
+
+        <!-- Despesas Extras do Lote -->
+        <div class="lote-exp-section">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.86rem;">🛒 Despesas Extras deste Lote</strong>
+              <div class="muted" style="font-size:0.75rem;">Lance ingredientes, embalagens, gás, transporte ou custos extras já vinculados ao lote.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-xs" id="btnAddLoteExp">+ Adicionar Despesa</button>
           </div>
-          <div class="form-group">
+
+          ${existingExpenses.length > 0 ? `
+            <div style="margin-top:8px;">
+              <div class="muted" style="font-size:0.74rem;font-weight:700;margin-bottom:4px;">Já lançadas neste lote:</div>
+              ${existingExpenses.map((g) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;padding:5px 8px;background:var(--surface);border-radius:8px;border:1px solid var(--border);margin-bottom:4px;">
+                  <span><strong>${E.escapeHtml(g.categoria)}</strong> — ${E.escapeHtml(g.descricao)}</span>
+                  <strong class="num text-red">${E.formatBRL(g.valor)}</strong>
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+
+          <div id="ltNewExpensesList"></div>
+        </div>
+
+        <!-- Live Batch Preview Strip -->
+        <div class="lote-summary-strip" id="ltSummaryStrip">
+          <div><span class="muted">Receita Prevista</span><strong class="num" id="ltSumRev">R$ 0,00</strong></div>
+          <div><span class="muted">Despesas do Lote</span><strong class="num text-red" id="ltSumExp">R$ 0,00</strong></div>
+          <div><span class="muted">Lucro Previsto</span><strong class="num text-green" id="ltSumProfit">R$ 0,00</strong></div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Custo estimado extra (opcional)</label>
+            <input type="number" step="0.50" min="0" id="ltCost" value="${existing && existing.custo_estimado ? Number(existing.custo_estimado) : ""}" placeholder="Se não detalhar acima (R$)" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
             <label>Observação</label>
             <input type="text" id="ltObs" value="${E.escapeHtml(existing ? existing.obs : "")}" placeholder="Ex: Levando na segunda e terça" />
           </div>
@@ -1981,30 +2036,142 @@
       `,
       footerHtml: `
         <button class="btn" id="mCancel">Cancelar</button>
-        <button class="btn btn-primary" id="mSave">Salvar Lote</button>
+        <button class="btn btn-primary" id="mSave">✓ Salvar Lote</button>
       `,
       onOpen: () => {
+        const expContainer = document.getElementById("ltNewExpensesList");
+        const existingExpTotal = E.round2(existingExpenses.reduce((s, g) => s + Number(g.valor || 0), 0));
+
+        function recalcPreview() {
+          let totalUnits = 0;
+          let expectedRev = 0;
+          document.querySelectorAll("[data-lote-prod]").forEach((inp) => {
+            const q = Math.max(0, Math.round(Number(inp.value) || 0));
+            const price = Number(inp.dataset.lotePrice || 0);
+            totalUnits += q;
+            expectedRev = E.round2(expectedRev + q * price);
+            const card = document.querySelector(`[data-lote-card="${inp.dataset.loteProd}"]`);
+            if (card) card.classList.toggle("has-qty", q > 0);
+          });
+
+          const draftExpTotal = E.round2(draftNewExpenses.reduce((s, d) => s + (Number(String(d.valor).replace(",", ".")) || 0), 0));
+          const detailedExp = E.round2(existingExpTotal + draftExpTotal);
+          const estCost = Number(String(document.getElementById("ltCost").value).replace(",", ".")) || 0;
+          const totalCost = detailedExp > 0 ? detailedExp : estCost;
+          const profit = E.round2(expectedRev - totalCost);
+
+          document.getElementById("ltSumRev").textContent = `${E.formatBRL(expectedRev)} (${totalUnits} un.)`;
+          document.getElementById("ltSumExp").textContent = E.formatBRL(totalCost);
+          const pEl = document.getElementById("ltSumProfit");
+          pEl.textContent = E.formatBRL(profit);
+          pEl.className = `num ${profit >= 0 ? "text-green" : "text-red"}`;
+        }
+
+        function renderDraftExpenses() {
+          if (draftNewExpenses.length === 0) {
+            expContainer.innerHTML = "";
+            recalcPreview();
+            return;
+          }
+          expContainer.innerHTML = draftNewExpenses.map((d, idx) => `
+            <div class="lote-exp-row" data-dexp-idx="${idx}">
+              <select data-dexp-field="categoria" data-idx="${idx}">
+                ${E.EXPENSE_CATEGORIES.map((c) => `<option value="${c.id}" ${d.categoria === c.id ? "selected" : ""}>${c.emoji} ${c.label}</option>`).join("")}
+              </select>
+              <select data-dexp-field="forma_pgto" data-idx="${idx}">
+                <option value="PIX" ${d.forma_pgto === "PIX" ? "selected" : ""}>⚡ PIX</option>
+                <option value="DINHEIRO" ${d.forma_pgto === "DINHEIRO" ? "selected" : ""}>💵 Dinheiro</option>
+                <option value="CARTAO" ${d.forma_pgto === "CARTAO" ? "selected" : ""}>💳 Cartão</option>
+              </select>
+              <div class="lote-exp-row-full">
+                <input type="text" data-dexp-field="descricao" data-idx="${idx}" value="${E.escapeHtml(d.descricao)}" placeholder="Ex: Leite condensado, embalagens, Uber..." style="flex:1;" />
+                <input type="number" step="0.50" min="0" data-dexp-field="valor" data-idx="${idx}" value="${E.escapeHtml(d.valor)}" placeholder="R$ 0,00" style="width:105px;" />
+                <button type="button" class="btn btn-xs btn-danger" data-dexp-del="${idx}" title="Remover despesa">×</button>
+              </div>
+            </div>
+          `).join("");
+
+          expContainer.querySelectorAll("[data-dexp-field]").forEach((el) => {
+            const handler = () => {
+              const i = Number(el.dataset.idx);
+              if (draftNewExpenses[i]) {
+                draftNewExpenses[i][el.dataset.dexpField] = el.value;
+                recalcPreview();
+              }
+            };
+            el.oninput = handler;
+            el.onchange = handler;
+          });
+
+          expContainer.querySelectorAll("[data-dexp-del]").forEach((btn) => {
+            btn.onclick = () => {
+              draftNewExpenses.splice(Number(btn.dataset.dexpDel), 1);
+              renderDraftExpenses();
+            };
+          });
+          recalcPreview();
+        }
+
+        document.querySelectorAll("[data-lt-inc]").forEach((btn) => {
+          btn.onclick = () => {
+            const inp = document.querySelector(`[data-lote-prod="${btn.dataset.ltInc}"]`);
+            if (!inp) return;
+            inp.value = String((Math.max(0, Math.round(Number(inp.value) || 0))) + 1);
+            recalcPreview();
+          };
+        });
+        document.querySelectorAll("[data-lt-dec]").forEach((btn) => {
+          btn.onclick = () => {
+            const inp = document.querySelector(`[data-lote-prod="${btn.dataset.ltDec}"]`);
+            if (!inp) return;
+            inp.value = String(Math.max(0, (Math.round(Number(inp.value) || 0)) - 1));
+            recalcPreview();
+          };
+        });
+        document.querySelectorAll("[data-lote-prod]").forEach((inp) => {
+          inp.oninput = recalcPreview;
+        });
+        document.getElementById("ltCost").oninput = recalcPreview;
+
+        document.getElementById("btnAddLoteExp").onclick = () => {
+          draftNewExpenses.push({
+            categoria: "Ingredientes",
+            descricao: "",
+            valor: "",
+            forma_pgto: "PIX"
+          });
+          renderDraftExpenses();
+          const lastDesc = expContainer.querySelector(`[data-dexp-field="descricao"][data-idx="${draftNewExpenses.length - 1}"]`);
+          if (lastDesc) lastDesc.focus();
+        };
+
+        recalcPreview();
+
         document.getElementById("mCancel").onclick = closeModal;
         document.getElementById("mSave").onclick = () => {
           const nome = document.getElementById("ltName").value.trim() || defaultName;
+          const startDate = document.getElementById("ltStart").value || E.todayISO();
           const estoque = {};
           document.querySelectorAll("[data-lote-prod]").forEach((inp) => {
             const q = Math.max(0, Math.round(Number(inp.value) || 0));
             if (q > 0) estoque[inp.dataset.loteProd] = q;
           });
           const nowIso = new Date().toISOString();
+          let savedLoteId = "";
+
           if (existing) {
             existing.nome = nome;
-            existing.data_inicio = document.getElementById("ltStart").value || E.todayISO();
+            existing.data_inicio = startDate;
             existing.estoque = estoque;
             existing.custo_estimado = Number(String(document.getElementById("ltCost").value).replace(",", ".")) || 0;
             existing.obs = document.getElementById("ltObs").value.trim();
             existing.updated_at = nowIso;
+            savedLoteId = existing.id;
           } else {
             const created = {
               id: E.uid("lot"),
               nome,
-              data_inicio: document.getElementById("ltStart").value || E.todayISO(),
+              data_inicio: startDate,
               data_fim: "",
               status: "ATIVO",
               estoque,
@@ -2015,10 +2182,39 @@
             };
             db.lotes.push(created);
             E.setConfigValue(db, "lote_ativo_id", created.id);
+            savedLoteId = created.id;
           }
+
+          // Save any extra expenses entered inside the lote modal
+          let savedExpCount = 0;
+          for (const de of draftNewExpenses) {
+            const val = E.round2(Number(String(de.valor).replace(",", ".")) || 0);
+            if (val <= 0) continue;
+            db.gastos.push({
+              id: E.uid("gst"),
+              data: startDate,
+              lote_id: savedLoteId,
+              categoria: de.categoria || "Ingredientes",
+              descricao: (de.descricao || "").trim() || `Despesa extra (${nome})`,
+              fornecedor: "",
+              valor: val,
+              forma_pgto: de.forma_pgto || "PIX",
+              obs: `Lançado ao abrir ${nome}`,
+              registrado_por: getUserLabel(),
+              updated_at: nowIso,
+              deleted: false
+            });
+            savedExpCount++;
+          }
+
           closeModal();
           commitChange(true);
-          toast("Lote salvo!", "success");
+          toast(
+            savedExpCount > 0
+              ? `Lote salvo com ${savedExpCount} despesa(s) extra(s) vinculada(s)!`
+              : "Lote salvo!",
+            "success"
+          );
           render();
         };
       }
