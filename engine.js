@@ -24,13 +24,36 @@ const TortinhasEngine = (() => {
     { id: "PENDENTE", label: "Fiado / Pendente", emoji: "⏳", color: "#d97706" }
   ];
 
+  const PRODUCT_IMAGES = {
+    prod_tortinha_lc: "img/tortinha_leite_cond.jpg",
+    prod_salgadinho: "img/salgadinho.jpg",
+    prod_lolita: "img/lolita.jpg",
+    prod_frango: "img/empada_frango.jpg",
+    prod_tortinha_choc: "img/tortinha_chocolate.jpg",
+    prod_tortinha_limao: "img/tortinha_limao.jpg"
+  };
+
+  function getProductImage(prodOrId, nomeFallback = "") {
+    const id = typeof prodOrId === "string" ? prodOrId : (prodOrId && prodOrId.id) || "";
+    const nome = (typeof prodOrId === "object" && prodOrId ? prodOrId.nome : nomeFallback) || "";
+    if (id && PRODUCT_IMAGES[id]) return PRODUCT_IMAGES[id];
+    const n = String(nome).toLowerCase();
+    if (n.includes("chocolate") || n.includes("choc")) return PRODUCT_IMAGES.prod_tortinha_choc;
+    if (n.includes("lim")) return PRODUCT_IMAGES.prod_tortinha_limao;
+    if (n.includes("leite") || n.includes("tortinha")) return PRODUCT_IMAGES.prod_tortinha_lc;
+    if (n.includes("salgad")) return PRODUCT_IMAGES.prod_salgadinho;
+    if (n.includes("lolita")) return PRODUCT_IMAGES.prod_lolita;
+    if (n.includes("frango") || n.includes("empada")) return PRODUCT_IMAGES.prod_frango;
+    return "";
+  }
+
   const DEFAULT_PRODUCTS = [
-    { id: "prod_tortinha_lc", nome: "Tortinha Leite Cond.", categoria: "Doce", preco_venda: 4.00, custo_unitario: 1.50, cor: "#f59e0b", emoji: "🥧", ativo: true, ordem: 1, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
-    { id: "prod_salgadinho", nome: "Salgadinho", categoria: "Salgado", preco_venda: 3.50, custo_unitario: 1.30, cor: "#b45309", emoji: "🥟", ativo: true, ordem: 2, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
-    { id: "prod_lolita", nome: "Lolita", categoria: "Doce", preco_venda: 3.50, custo_unitario: 1.30, cor: "#e11d48", emoji: "🍬", ativo: true, ordem: 3, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
-    { id: "prod_frango", nome: "Empada de Frango", categoria: "Salgado", preco_venda: 5.50, custo_unitario: 2.20, cor: "#2563eb", emoji: "🍗", ativo: true, ordem: 4, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
-    { id: "prod_tortinha_choc", nome: "Tortinha Chocolate", categoria: "Doce", preco_venda: 4.00, custo_unitario: 1.60, cor: "#78350f", emoji: "🍫", ativo: true, ordem: 5, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
-    { id: "prod_tortinha_limao", nome: "Tortinha Limão", categoria: "Doce", preco_venda: 4.00, custo_unitario: 1.50, cor: "#65a30d", emoji: "🍋", ativo: true, ordem: 6, updated_at: "2026-01-01T00:00:00.000Z", deleted: false }
+    { id: "prod_tortinha_lc", nome: "Tortinha Leite Cond.", categoria: "Doce", preco_venda: 4.00, custo_unitario: 1.50, cor: "#6b843b", emoji: "🥧", ativo: true, ordem: 1, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
+    { id: "prod_salgadinho", nome: "Salgadinho", categoria: "Salgado", preco_venda: 3.50, custo_unitario: 1.30, cor: "#9c7a3c", emoji: "🥟", ativo: true, ordem: 2, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
+    { id: "prod_lolita", nome: "Lolita", categoria: "Doce", preco_venda: 3.50, custo_unitario: 1.30, cor: "#a85648", emoji: "🍬", ativo: true, ordem: 3, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
+    { id: "prod_frango", nome: "Empada de Frango", categoria: "Salgado", preco_venda: 5.50, custo_unitario: 2.20, cor: "#556b2f", emoji: "🍗", ativo: true, ordem: 4, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
+    { id: "prod_tortinha_choc", nome: "Tortinha Chocolate", categoria: "Doce", preco_venda: 4.00, custo_unitario: 1.60, cor: "#6d4c3d", emoji: "🍫", ativo: true, ordem: 5, updated_at: "2026-01-01T00:00:00.000Z", deleted: false },
+    { id: "prod_tortinha_limao", nome: "Tortinha Limão", categoria: "Doce", preco_venda: 4.00, custo_unitario: 1.50, cor: "#7a9a3d", emoji: "🍋", ativo: true, ordem: 6, updated_at: "2026-01-01T00:00:00.000Z", deleted: false }
   ];
 
   const DEFAULT_CONFIG = {
@@ -730,6 +753,31 @@ const TortinhasEngine = (() => {
     };
   }
 
+  function countSalesBefore(db, cutoffIso = "2026-08-01") {
+    return activeVendas(db).filter((v) => v.data && v.data < cutoffIso).length;
+  }
+
+  function pruneSalesBefore(db, cutoffIso = "2026-08-01") {
+    const nowIso = new Date().toISOString();
+    let removed = 0;
+    const removedIds = new Set();
+    for (const v of (db.vendas || [])) {
+      if (!v.deleted && v.data && v.data < cutoffIso) {
+        v.deleted = true;
+        v.updated_at = nowIso;
+        removedIds.add(v.id);
+        removed++;
+      }
+    }
+    for (const p of (db.pagamentos || [])) {
+      if (!p.deleted && ((p.data && p.data < cutoffIso) || removedIds.has(p.venda_id))) {
+        p.deleted = true;
+        p.updated_at = nowIso;
+      }
+    }
+    return removed;
+  }
+
   // Merge duplicate customer into another
   function mergeCustomers(db, sourceName, targetName) {
     const srcLow = String(sourceName || "").trim().toLowerCase();
@@ -783,6 +831,8 @@ const TortinhasEngine = (() => {
   return {
     EXPENSE_CATEGORIES,
     PAYMENT_METHODS,
+    PRODUCT_IMAGES,
+    getProductImage,
     DEFAULT_PRODUCTS,
     DEFAULT_CONFIG,
     createEmptyDb,
@@ -818,6 +868,8 @@ const TortinhasEngine = (() => {
     getLoteMetrics,
     getAvailableMonths,
     getPeriodMetrics,
+    countSalesBefore,
+    pruneSalesBefore,
     mergeCustomers,
     exportSalesCsv
   };
