@@ -862,6 +862,103 @@ const TortinhasEngine = (() => {
     return count;
   }
 
+  function getDailyReport(db, dateIso) {
+    const targetDate = dateIso || todayISO();
+    const sales = activeVendas(db)
+      .filter((v) => v.data === targetDate)
+      .sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
+    const expenses = activeGastos(db).filter((g) => g.data === targetDate);
+    const settlements = activePagamentos(db).filter((p) => p.data === targetDate && p.venda_id === "CONSOLIDADO");
+
+    let faturado = 0, recebido = 0, pendente = 0, unidades = 0;
+    const byMethod = { PIX: 0, DINHEIRO: 0, CARTAO: 0 };
+    const prodMap = new Map();
+    const pendingList = [];
+
+    for (const v of sales) {
+      faturado = round2(faturado + v.valor_total);
+      recebido = round2(recebido + v.valor_pago);
+      pendente = round2(pendente + v.saldo_devedor);
+      unidades += Number(v.qtd_total || 0);
+
+      if (v.valor_pago > 0) {
+        const m = (v.forma_pgto_quitacao || v.forma_pgto || "PIX").toUpperCase();
+        if (m === "DINHEIRO") byMethod.DINHEIRO = round2(byMethod.DINHEIRO + v.valor_pago);
+        else if (m === "CARTAO") byMethod.CARTAO = round2(byMethod.CARTAO + v.valor_pago);
+        else byMethod.PIX = round2(byMethod.PIX + v.valor_pago);
+      }
+      if (v.saldo_devedor > 0.005) {
+        pendingList.push({ cliente: v.cliente, valor: v.saldo_devedor, itens: v.itens_resumo });
+      }
+      for (const it of (v.itens || [])) {
+        const k = it.nome || it.produto_id;
+        if (!prodMap.has(k)) prodMap.set(k, { nome: k, qtd: 0, total: 0 });
+        const pe = prodMap.get(k);
+        pe.qtd += Number(it.qtd || 0);
+        pe.total = round2(pe.total + Number(it.subtotal || 0));
+      }
+    }
+
+    const quitacoesAnteriores = round2(settlements.reduce((s, p) => s + p.valor, 0));
+    const gastos = round2(expenses.reduce((s, g) => s + g.valor, 0));
+    const lucroDia = round2(faturado - gastos);
+
+    return {
+      date: targetDate,
+      sales,
+      expenses,
+      settlements,
+      qtdPedidos: sales.length,
+      unidades,
+      faturado,
+      recebido,
+      pendente,
+      quitacoesAnteriores,
+      gastos,
+      lucroDia,
+      byMethod,
+      byProduct: Array.from(prodMap.values()).sort((a, b) => b.qtd - a.qtd),
+      pendingList
+    };
+  }
+
+  function buildDailyReportWhatsApp(report, syncLabel = "") {
+    const lines = [
+      `🥧 *RELATÓRIO DO DIA — TORTINHAS DA ESTER*`,
+      `📅 Data: *${formatDateBR(report.date)}*`,
+      ``,
+      `📊 *RESUMO FINANCEIRO*`,
+      `• Pedidos: *${report.qtdPedidos}* (${report.unidades} unidades)`,
+      `• Faturado hoje: *${formatBRL(report.faturado)}*`,
+      `• Recebido hoje: *${formatBRL(report.recebido)}*`,
+      `   ⚡ PIX: ${formatBRL(report.byMethod.PIX)}`,
+      `   💵 Dinheiro: ${formatBRL(report.byMethod.DINHEIRO)}`,
+      ...(report.byMethod.CARTAO > 0 ? [`   💳 Cartão: ${formatBRL(report.byMethod.CARTAO)}`] : []),
+      `• A receber (Fiado hoje): *${formatBRL(report.pendente)}*`,
+      ...(report.quitacoesAnteriores > 0 ? [`• Quitações de fiados antigos recebidas hoje: *${formatBRL(report.quitacoesAnteriores)}*`] : []),
+      ...(report.gastos > 0 ? [`• Gastos hoje: *${formatBRL(report.gastos)}*`, `• Lucro do dia: *${formatBRL(report.lucroDia)}*`] : [])
+    ];
+
+    if (report.byProduct.length > 0) {
+      lines.push(``, `🧁 *ITENS VENDIDOS*`);
+      for (const p of report.byProduct) {
+        lines.push(`• ${p.qtd}x ${p.nome} (${formatBRL(p.total)})`);
+      }
+    }
+
+    if (report.pendingList.length > 0) {
+      lines.push(``, `⏳ *FIADO REGISTRADO HOJE*`);
+      for (const pend of report.pendingList) {
+        lines.push(`• ${pend.cliente}: ${formatBRL(pend.valor)} (${pend.itens})`);
+      }
+    }
+
+    if (syncLabel) {
+      lines.push(``, `☁️ Status nuvem: ${syncLabel}`);
+    }
+    return lines.join("\n");
+  }
+
   function exportSalesCsv(vendas) {
     const headers = ["Data", "Hora", "Cliente", "Itens", "Qtd", "Valor Total", "Desconto", "Forma Pgto", "Status", "Valor Pago", "Saldo Devedor", "Data Pgto", "Observações", "Registrado Por"];
     const esc = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
@@ -925,6 +1022,8 @@ const TortinhasEngine = (() => {
     countSalesBefore,
     pruneSalesBefore,
     mergeCustomers,
+    getDailyReport,
+    buildDailyReportWhatsApp,
     exportSalesCsv
   };
 })();
