@@ -57,10 +57,25 @@
     updateThemeBtn();
   }
 
+  const SVG = {
+    sun: '<svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+    moon: '<svg class="svg-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+    user: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    grid: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>',
+    bag: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+    box: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg>',
+    list: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+    report: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+    PIX: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><path d="M12 2 22 12 12 22 2 12 12 2z"/><path d="M8 12h8M12 8v8"/></svg>',
+    DINHEIRO: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    CARTAO: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
+    PENDENTE: '<svg class="svg-ico svg-ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+  };
+
   function updateThemeBtn() {
     const cur = document.documentElement.getAttribute("data-theme") || "light";
     const btn = document.getElementById("btnTheme");
-    if (btn) btn.textContent = cur === "dark" ? "☀" : "☾";
+    if (btn) btn.innerHTML = cur === "dark" ? SVG.sun : SVG.moon;
   }
 
   function getUserLabel() {
@@ -372,7 +387,7 @@
       }).join("");
       loteBannerHtml = `
         <div class="lote-strip">
-          <span><strong>📦 ${E.escapeHtml(loteMetrics.lote.nome)}</strong> • Restam <strong>${loteMetrics.totalDisponivel}</strong> de ${loteMetrics.totalTrouxe}:</span>
+          <span class="sec-title"><span class="sec-ico">${SVG.box}</span><strong>${E.escapeHtml(loteMetrics.lote.nome)}</strong> • Restam <strong>${loteMetrics.totalDisponivel}</strong>/${loteMetrics.totalTrouxe}:</span>
           ${pills || `<span class="muted">Sem estoque cadastrado neste lote</span>`}
           <button class="btn btn-xs btn-ghost" style="margin-left:auto" id="btnPosManageLote">Gerenciar Lote</button>
         </div>
@@ -380,7 +395,7 @@
     } else {
       loteBannerHtml = `
         <div class="lote-strip">
-          <span class="muted">📦 Nenhum lote semanal ativo para controlar estoque na bolsa.</span>
+          <span class="sec-title muted"><span class="sec-ico">${SVG.box}</span>Nenhum lote semanal ativo para controlar estoque.</span>
           <button class="btn btn-xs" style="margin-left:auto" id="btnPosNewLote">+ Abrir Lote da Semana</button>
         </div>
       `;
@@ -394,7 +409,7 @@
         <div>
           <div class="card">
             <div class="card-header">
-              <h2>👤 Cliente</h2>
+              <h2 class="sec-title"><span class="sec-ico">${SVG.user}</span>Cliente</h2>
               ${pos.cliente ? `<button class="btn btn-xs btn-ghost" id="btnClearClient">Limpar</button>` : ""}
             </div>
             <div class="autocomplete-wrap">
@@ -418,8 +433,8 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>🥧 Sabores &amp; Produtos</h2>
-              ${totalQty > 0 ? `<button class="btn btn-xs btn-ghost" id="btnClearCart">Zerar itens</button>` : `<span class="muted" style="font-size:0.78rem">Toque no card para +1</span>`}
+              <h2 class="sec-title"><span class="sec-ico">${SVG.grid}</span>Sabores &amp; Produtos</h2>
+              ${totalQty > 0 ? `<button class="btn btn-xs btn-ghost" id="btnClearCart">Zerar itens</button>` : `<span class="muted" style="font-size:0.78rem">Toque na foto para +1</span>`}
             </div>
             <div class="product-grid">
               ${products.map((p) => {
@@ -453,21 +468,32 @@
 
         <!-- Right: Checkout & Payment -->
         <div>
-          <div class="card" style="position:sticky;top:76px;">
+          <div class="card checkout-card">
             <div class="card-header">
-              <h2>🧾 Fechar Pedido</h2>
+              <h2 class="sec-title"><span class="sec-ico">${SVG.bag}</span>Fechar Pedido</h2>
               <span class="badge badge-muted">${totalQty} ${totalQty === 1 ? "item" : "itens"}</span>
             </div>
 
             <div class="cart-summary">
               ${cartItems.length === 0
-                ? `<div class="muted" style="text-align:center;padding:8px 0;font-size:0.86rem;">Selecione os produtos ao lado para montar o pedido.</div>`
-                : cartItems.map((it) => `
-                    <div class="cart-line">
-                      <span>${it.emoji} ${it.qtd}x ${E.escapeHtml(it.nome)}</span>
-                      <strong class="num">${E.formatBRL(it.subtotal)}</strong>
-                    </div>
-                  `).join("")
+                ? `<div class="muted" style="text-align:center;padding:10px 0;font-size:0.85rem;">Toque nos produtos ao lado para montar o pedido.</div>`
+                : cartItems.map((it) => {
+                    const prodObj = products.find((p) => p.id === it.produto_id) || it;
+                    const imgUrl = E.getProductImage(prodObj, it.nome);
+                    return `
+                      <div class="cart-line">
+                        <div class="cart-line-left">
+                          ${imgUrl
+                            ? `<img class="cart-line-thumb" src="${E.escapeHtml(imgUrl)}" alt="${E.escapeHtml(it.nome)}" />`
+                            : `<span class="cart-line-thumb" style="display:inline-flex;align-items:center;justify-content:center;">${E.escapeHtml(it.emoji || "🥧")}</span>`
+                          }
+                          <span class="cart-line-qty num">${it.qtd}x</span>
+                          <span class="cart-line-name">${E.escapeHtml(it.nome)}</span>
+                        </div>
+                        <strong class="num">${E.formatBRL(it.subtotal)}</strong>
+                      </div>
+                    `;
+                  }).join("")
               }
               ${desconto > 0 ? `<div class="cart-line text-green"><span>Desconto</span><strong class="num">− ${E.formatBRL(desconto)}</strong></div>` : ""}
               <div class="cart-total-row">
@@ -476,11 +502,11 @@
               </div>
             </div>
 
-            <div style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Forma de Pagamento</div>
+            <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.03em;margin-bottom:4px;">Forma de Pagamento</div>
             <div class="pay-grid">
               ${E.PAYMENT_METHODS.map((pm) => `
                 <button type="button" class="pay-opt ${pos.forma_pgto === pm.id ? "active" : ""}" data-method="${pm.id}">
-                  <span>${pm.emoji}</span> <span>${pm.label}</span>
+                  ${SVG[pm.id] || ""} <span>${pm.label}</span>
                 </button>
               `).join("")}
             </div>
@@ -532,13 +558,13 @@
       <!-- Today's Sales Feed -->
       <div class="card" style="margin-top:4px;">
         <div class="card-header">
-          <h2>📋 Vendas de Hoje (${E.formatDateBR(today)})</h2>
+          <h2 class="sec-title"><span class="sec-ico">${SVG.list}</span>Vendas de Hoje (${E.formatDateBR(today)})</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span class="badge badge-muted">${todaySales.length} ${todaySales.length === 1 ? "pedido" : "pedidos"}</span>
             <span class="badge badge-green">Recebido: ${E.formatBRL(todayRec)}</span>
             ${todayPend > 0 ? `<span class="badge badge-amber">Pendente: ${E.formatBRL(todayPend)}</span>` : ""}
             <span class="badge badge-blue">Total: ${E.formatBRL(todayRev)}</span>
-            <button class="btn btn-primary btn-xs" id="btnPosDailyReport">📋 Fechar Dia / Relatório</button>
+            <button class="btn btn-primary btn-xs" id="btnPosDailyReport">${SVG.report} Fechar Dia / Relatório</button>
           </div>
         </div>
         ${todaySales.length === 0 ? `
