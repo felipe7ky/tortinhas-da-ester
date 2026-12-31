@@ -152,19 +152,34 @@
       b.classList.toggle("hidden", debtorsCount === 0);
     });
 
-    // Top banner if connected and has 0 sales yet (offer 1-click legacy import)
+    // Top banner: either offer cleanup of pre-Aug 2026 sales OR offer 1-click Ago–Dez/2026 import
     const banner = document.getElementById("topBanner");
     const hasSales = E.activeVendas(db).length > 0;
-    if (S.isConnected() && !hasSales && !sessionStorage.getItem("dismiss_import_banner")) {
+    const preAugCount = E.countSalesBefore(db, "2026-08-01");
+    if (preAugCount > 0 && !sessionStorage.getItem("dismiss_preaug_banner")) {
       banner.classList.remove("hidden");
       banner.innerHTML = `
-        <div><strong>🎉 Planilha conectada!</strong> Quer importar o histórico (Jun–Dez/2026) e clientes da base <em>CLIENTES - ESTER</em> sem alterar as abas antigas?</div>
+        <div><strong>🧹 Ajuste de período:</strong> Existem <strong>${preAugCount}</strong> lançamento(s) anteriores a Agosto/2026 (Jun/Jul). Deseja removê-los e manter apenas a partir de <strong>Agosto/2026</strong>?</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" id="btnBannerImport">📥 Importar Histórico</button>
+          <button class="btn btn-primary btn-sm" id="btnBannerPruneAug">🧹 Manter só a partir de Ago/2026</button>
+          <button class="btn btn-ghost btn-sm" id="btnBannerDismiss">Depois</button>
+        </div>
+      `;
+      document.getElementById("btnBannerPruneAug").onclick = () => runPruneBeforeAugust();
+      document.getElementById("btnBannerDismiss").onclick = () => {
+        sessionStorage.setItem("dismiss_preaug_banner", "1");
+        banner.classList.add("hidden");
+      };
+    } else if (S.isConnected() && !hasSales && !sessionStorage.getItem("dismiss_import_banner")) {
+      banner.classList.remove("hidden");
+      banner.innerHTML = `
+        <div><strong>🎉 Planilha conectada!</strong> Quer importar o histórico a partir de <strong>Agosto/2026 (Ago–Dez)</strong> e os clientes da base <em>CLIENTES - ESTER</em> sem alterar as abas antigas?</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="btnBannerImport">📥 Importar (Ago–Dez/2026)</button>
           <button class="btn btn-ghost btn-sm" id="btnBannerDismiss">Agora não</button>
         </div>
       `;
-      document.getElementById("btnBannerImport").onclick = () => openLegacyImportModal();
+      document.getElementById("btnBannerImport").onclick = () => openLegacyImportModal(8);
       document.getElementById("btnBannerDismiss").onclick = () => {
         sessionStorage.setItem("dismiss_import_banner", "1");
         banner.classList.add("hidden");
@@ -172,6 +187,29 @@
     } else {
       banner.classList.add("hidden");
     }
+  }
+
+  function renderProdThumb(prodOrId, nome, emoji, small = false) {
+    const imgUrl = E.getProductImage(prodOrId, nome);
+    if (imgUrl) {
+      return `<img class="${small ? "product-thumb-sm" : "product-thumb"}" src="${E.escapeHtml(imgUrl)}" alt="${E.escapeHtml(nome || "")}" loading="lazy" />`;
+    }
+    return `<span>${E.escapeHtml(emoji || "🥧")}</span>`;
+  }
+
+  function runPruneBeforeAugust() {
+    const cnt = E.countSalesBefore(db, "2026-08-01");
+    if (cnt === 0) {
+      toast("Não há lançamentos anteriores a Agosto/2026.", "info");
+      return;
+    }
+    if (!confirm(`Remover ${cnt} venda(s) anteriores a 01/08/2026 (Junho e Julho) do sistema e da sincronização? As abas antigas da planilha NÃO serão alteradas.`)) {
+      return;
+    }
+    const removed = E.pruneSalesBefore(db, "2026-08-01");
+    commitChange(false);
+    toast(`${removed} lançamento(s) de Jun/Jul removidos! Histórico agora começa em Agosto/2026.`, "success", 4500);
+    render();
   }
 
   function commitChange(silent = false) {
@@ -318,7 +356,7 @@
     if (loteMetrics) {
       const pills = loteMetrics.stockRows.map((r) => {
         const cls = r.disponivel <= 0 ? "out" : (r.disponivel <= 4 ? "low" : "");
-        return `<span class="stock-pill ${cls}">${r.emoji} ${E.escapeHtml(r.nome.split(" ")[0])}: <strong>${r.disponivel}</strong>/${r.trouxe}</span>`;
+        return `<span class="stock-pill ${cls}">${renderProdThumb(r.produto_id, r.nome, r.emoji, true)} ${E.escapeHtml(r.nome.split(" ")[0])}: <strong>${r.disponivel}</strong>/${r.trouxe}</span>`;
       }).join("");
       loteBannerHtml = `
         <div class="lote-strip">
@@ -376,11 +414,16 @@
                 const q = Number(pos.cart[p.id] || 0);
                 const st = stockByProd.get(p.id);
                 const stockLabel = st ? `Restam ${st.disponivel - q}` : p.categoria;
+                const imgUrl = E.getProductImage(p);
                 return `
                   <div class="product-tile ${q > 0 ? "selected" : ""}" data-pid="${E.escapeHtml(p.id)}">
-                    <div class="product-top" data-tap-add="${E.escapeHtml(p.id)}">
-                      <span class="product-emoji">${E.escapeHtml(p.emoji || "🥧")}</span>
-                      <span class="product-price num">${E.formatBRL(p.preco_venda)}</span>
+                    <div class="product-media" data-tap-add="${E.escapeHtml(p.id)}">
+                      ${imgUrl
+                        ? `<img class="product-photo" src="${E.escapeHtml(imgUrl)}" alt="${E.escapeHtml(p.nome)}" loading="lazy" />`
+                        : `<span class="product-emoji">${E.escapeHtml(p.emoji || "🥧")}</span>`
+                      }
+                      ${q > 0 ? `<span class="product-qty-float num">${q}x</span>` : ""}
+                      <span class="product-price-float num">${E.formatBRL(p.preco_venda)}</span>
                     </div>
                     <div class="product-name" data-tap-add="${E.escapeHtml(p.id)}">${E.escapeHtml(p.nome)}</div>
                     <div class="product-meta">${E.escapeHtml(stockLabel)}${q > 0 ? ` • <strong>${E.formatBRL(q * p.preco_venda)}</strong>` : ""}</div>
@@ -857,8 +900,8 @@
             const pct = m.faturado > 0 ? (p.receita / m.faturado) * 100 : 0;
             return `
               <div style="margin-bottom:11px;">
-                <div style="display:flex;justify-content:space-between;font-size:0.86rem;margin-bottom:4px;">
-                  <span>${p.emoji} <strong>${E.escapeHtml(p.nome)}</strong> <span class="muted">(${p.qtd} un.)</span></span>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.86rem;margin-bottom:4px;">
+                  <span style="display:flex;align-items:center;">${renderProdThumb(p.id, p.nome, p.emoji)} <strong>${E.escapeHtml(p.nome)}</strong>&nbsp;<span class="muted">(${p.qtd} un.)</span></span>
                   <strong class="num">${E.formatBRL(p.receita)}</strong>
                 </div>
                 <div class="progress-track">
@@ -1219,8 +1262,8 @@
 
             ${activeMetrics.stockRows.map((r) => `
               <div style="margin-bottom:9px;">
-                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:3px;">
-                  <span>${r.emoji} <strong>${E.escapeHtml(r.nome)}</strong></span>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;margin-bottom:3px;">
+                  <span style="display:flex;align-items:center;">${renderProdThumb(r.produto_id, r.nome, r.emoji)} <strong>${E.escapeHtml(r.nome)}</strong></span>
                   <span class="num">Trouxe: <strong>${r.trouxe}</strong> • Vendido: <strong>${r.vendido}</strong> • <span class="${r.disponivel <= 0 ? "text-red" : "text-green"}">Restam: <strong>${r.disponivel}</strong></span></span>
                 </div>
                 <div class="progress-track">
@@ -1422,7 +1465,8 @@
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
             <button class="btn btn-primary" id="btnCfgConnect">${S.isConnected() ? "🔄 Sincronizar Agora" : "🔐 Entrar com Google"}</button>
-            <button class="btn" id="btnCfgImportLegacy">📥 Importar Histórico (Jun–Dez/2026)</button>
+            <button class="btn" id="btnCfgImportLegacy">📥 Importar Histórico (Ago–Dez/2026)</button>
+            ${E.countSalesBefore(db, "2026-08-01") > 0 ? `<button class="btn btn-danger" id="btnCfgPruneAug">🧹 Remover Jun/Jul 2026 (${E.countSalesBefore(db, "2026-08-01")})</button>` : ""}
             <a class="btn" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(cfg.spreadsheetId)}/edit" target="_blank" rel="noopener">📊 Abrir Planilha</a>
             ${S.isConnected() ? `<button class="btn btn-ghost" id="btnCfgSignOut">Sair da conta</button>` : ""}
           </div>
@@ -1481,7 +1525,7 @@
                   const marg = p.preco_venda > 0 ? (lucro / p.preco_venda) * 100 : 0;
                   return `
                     <tr>
-                      <td>${E.escapeHtml(p.emoji || "🥧")} <strong>${E.escapeHtml(p.nome)}</strong></td>
+                      <td style="display:flex;align-items:center;">${renderProdThumb(p, p.nome, p.emoji)} <strong>${E.escapeHtml(p.nome)}</strong></td>
                       <td>${E.escapeHtml(p.categoria)}</td>
                       <td class="col-right num"><strong>${E.formatBRL(p.preco_venda)}</strong></td>
                       <td class="col-right num muted">${E.formatBRL(p.custo_unitario || 0)}</td>
@@ -1576,7 +1620,9 @@
 
     if (ui.configSub === "google") {
       document.getElementById("btnCfgConnect").onclick = () => connectAndSync();
-      document.getElementById("btnCfgImportLegacy").onclick = () => openLegacyImportModal();
+      document.getElementById("btnCfgImportLegacy").onclick = () => openLegacyImportModal(8);
+      const btnPrune = document.getElementById("btnCfgPruneAug");
+      if (btnPrune) btnPrune.onclick = () => runPruneBeforeAugust();
       const btnOut = document.getElementById("btnCfgSignOut");
       if (btnOut) btnOut.onclick = () => { S.signOut(); toast("Conta Google desconectada.", "info"); render(); };
       document.getElementById("btnSaveGoogleCfg").onclick = () => {
@@ -2254,22 +2300,23 @@
     });
   }
 
-  async function openLegacyImportModal() {
+  async function openLegacyImportModal(fromMonth = 8) {
     if (!S.isConnected()) {
       toast("Conecte sua conta Google primeiro para ler as abas da planilha.", "warn");
       await connectAndSync();
       if (!S.isConnected()) return;
     }
 
+    const periodLabel = fromMonth === 8 ? "Ago–Dez/2026" : "Jun–Dez/2026";
     openModal({
-      title: "📥 Importar Histórico da Base (Somente Leitura)",
-      bodyHtml: `<div class="empty-state" style="padding:24px;">⏳ Lendo abas <strong>VENDAS JUNHO</strong> a <strong>VENDAS DEZEMBRO</strong> sem alterar nada na base original...</div>`,
+      title: `📥 Importar Histórico (${periodLabel} • Somente Leitura)`,
+      bodyHtml: `<div class="empty-state" style="padding:24px;">⏳ Lendo abas a partir de <strong>${fromMonth === 8 ? "VENDAS AGOSTO" : "VENDAS JUNHO"}</strong> até <strong>VENDAS DEZEMBRO</strong> sem alterar nada na base original...</div>`,
       footerHtml: `<button class="btn" id="mCancel">Fechar</button>`,
       onOpen: () => { document.getElementById("mCancel").onclick = closeModal; }
     });
 
     try {
-      const parsed = await S.readLegacyBase();
+      const parsed = await S.readLegacyBase(null, { fromMonth });
       const totalVal = E.round2(parsed.sales.reduce((s, v) => s + v.valor_total, 0));
       const totalPend = E.round2(parsed.sales.reduce((s, v) => s + v.saldo_devedor, 0));
       const monthRows = Object.entries(parsed.perMonth)
@@ -2277,10 +2324,10 @@
         .join(" ");
 
       openModal({
-        title: "📥 Prévia da Importação (Jun–Dez/2026)",
+        title: `📥 Prévia da Importação (${periodLabel})`,
         bodyHtml: `
           <div style="background:var(--green-soft);color:var(--green);padding:10px 12px;border-radius:10px;font-size:0.84rem;font-weight:700;margin-bottom:12px;">
-            ✓ Leitura concluída! Suas 7 abas originais continuam 100% intactas.
+            ✓ Leitura concluída (${periodLabel})! Suas abas originais continuam 100% intactas.
           </div>
           <div class="kpi-grid" style="margin-bottom:12px;">
             <div class="kpi-card" style="padding:10px 12px;">
@@ -2292,23 +2339,23 @@
               <span class="kpi-value num" style="font-size:1.15rem;">${parsed.customers.length}</span>
             </div>
             <div class="kpi-card" style="padding:10px 12px;">
-              <span class="kpi-label">Faturado Histórico</span>
+              <span class="kpi-label">Faturado (${periodLabel})</span>
               <span class="kpi-value num" style="font-size:1.15rem;">${E.formatBRL(totalVal)}</span>
             </div>
             <div class="kpi-card" style="padding:10px 12px;">
-              <span class="kpi-label">Pendências na Base</span>
+              <span class="kpi-label">Pendências (${periodLabel})</span>
               <span class="kpi-value num text-amber" style="font-size:1.15rem;">${E.formatBRL(totalPend)}</span>
             </div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${monthRows}</div>
           <p class="muted" style="font-size:0.82rem;margin:0;">
-            Nomes com variações de acento, maiúsculas/minúsculas e letras duplicadas são padronizados automaticamente (e você pode ajustar qualquer cadastro depois em <em>Clientes → Mesclar Duplicados</em>). Escolha como deseja importar:
+            ${fromMonth === 8 ? "<strong>Junho e Julho/2026 foram ignorados</strong> conforme solicitado, mantendo apenas vendas e pendências a partir de Agosto/2026. " : ""}Nomes com variações de acento, maiúsculas/minúsculas e letras duplicadas são padronizados automaticamente. Escolha como deseja importar:
           </p>
         `,
         footerHtml: `
           <button class="btn" id="mCancel">Cancelar</button>
           <button class="btn" id="mOnlyClients">Só Clientes (${parsed.customers.length})</button>
-          <button class="btn btn-primary" id="mImportAll">✓ Importar Tudo (Vendas + Clientes)</button>
+          <button class="btn btn-primary" id="mImportAll">✓ Importar Tudo (${periodLabel})</button>
         `,
         onOpen: () => {
           document.getElementById("mCancel").onclick = closeModal;
@@ -2335,6 +2382,9 @@
           };
 
           document.getElementById("mImportAll").onclick = async () => {
+            if (fromMonth === 8) {
+              E.pruneSalesBefore(db, "2026-08-01");
+            }
             const addedC = applyClients();
             const existingIds = new Set((db.vendas || []).map((v) => v.id));
             let addedS = 0;
