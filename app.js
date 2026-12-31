@@ -533,11 +533,12 @@
       <div class="card" style="margin-top:4px;">
         <div class="card-header">
           <h2>📋 Vendas de Hoje (${E.formatDateBR(today)})</h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span class="badge badge-muted">${todaySales.length} ${todaySales.length === 1 ? "pedido" : "pedidos"}</span>
             <span class="badge badge-green">Recebido: ${E.formatBRL(todayRec)}</span>
             ${todayPend > 0 ? `<span class="badge badge-amber">Pendente: ${E.formatBRL(todayPend)}</span>` : ""}
             <span class="badge badge-blue">Total: ${E.formatBRL(todayRev)}</span>
+            <button class="btn btn-primary btn-xs" id="btnPosDailyReport">📋 Fechar Dia / Relatório</button>
           </div>
         </div>
         ${todaySales.length === 0 ? `
@@ -672,6 +673,8 @@
     if (btnManageLote) btnManageLote.onclick = () => switchTab("lotes");
     const btnNewLote = document.getElementById("btnPosNewLote");
     if (btnNewLote) btnNewLote.onclick = () => openLoteModal(null);
+    const btnDailyRep = document.getElementById("btnPosDailyReport");
+    if (btnDailyRep) btnDailyRep.onclick = () => openDailyReportModal(today);
 
     document.getElementById("btnRegisterSale").onclick = () => {
       try {
@@ -811,6 +814,7 @@
               ${months.map((ym) => `<option value="${ym}" ${ym === ui.dashMonth ? "selected" : ""}>${E.formatMonthLabel(ym)}</option>`).join("")}
             </select>
           ` : ""}
+          <button class="btn btn-primary btn-sm" id="btnDashDailyReport">📋 Relatório do Dia</button>
         </div>
       </div>
 
@@ -955,6 +959,8 @@
     if (mSel) mSel.onchange = () => { ui.dashMonth = mSel.value; render(); };
     const goDebt = document.getElementById("dashGoDebtors");
     if (goDebt) goDebt.onclick = (e) => { e.preventDefault(); switchTab("devedores"); };
+    const btnDashRep = document.getElementById("btnDashDailyReport");
+    if (btnDashRep) btnDashRep.onclick = () => openDailyReportModal(E.todayISO());
   }
 
   // =========================================================================
@@ -2478,6 +2484,157 @@
       closeModal();
       toast("Erro ao ler abas antigas: " + err.message, "error", 6000);
     }
+  }
+
+  function openDailyReportModal(initialDate) {
+    let selectedDate = initialDate || E.todayISO();
+
+    function renderReportModal() {
+      const rep = E.getDailyReport(db, selectedDate);
+      const cfg = S.loadConfig();
+      const isSyncedNow = S.isConnected() && !E.isDirty();
+      const syncStatusText = isSyncedNow
+        ? `✓ Sincronizado na Planilha Google${cfg.lastSyncAt ? ` (${new Date(cfg.lastSyncAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : ""}`
+        : (S.isConnected() ? "⏳ Alterações locais aguardando envio — clique em Sincronizar + Backup" : "⚠️ Offline — clique em Sincronizar + Backup para enviar à Planilha Google");
+      const waText = E.buildDailyReportWhatsApp(rep, syncStatusText);
+
+      openModal({
+        title: `📋 Fechamento & Relatório do Dia`,
+        bodyHtml: `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+            <label style="font-size:0.82rem;font-weight:700;color:var(--text-muted);">Data do relatório:</label>
+            <input type="date" id="drDateInp" value="${E.escapeHtml(selectedDate)}" style="width:auto;padding:6px 10px;" />
+          </div>
+
+          <div style="padding:10px 12px;border-radius:10px;margin-bottom:12px;font-size:0.82rem;font-weight:700;background:${isSyncedNow ? "var(--green-soft)" : "var(--amber-soft)"};color:${isSyncedNow ? "var(--green)" : "var(--amber)"};">
+            ${E.escapeHtml(syncStatusText)}
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom:12px;">
+            <div class="kpi-card" style="padding:10px 12px;">
+              <span class="kpi-label">Faturado</span>
+              <span class="kpi-value num" style="font-size:1.15rem;">${E.formatBRL(rep.faturado)}</span>
+              <span class="kpi-sub">${rep.qtdPedidos} ped. • ${rep.unidades} un.</span>
+            </div>
+            <div class="kpi-card" style="padding:10px 12px;">
+              <span class="kpi-label">Recebido</span>
+              <span class="kpi-value num text-green" style="font-size:1.15rem;">${E.formatBRL(rep.recebido)}</span>
+              <span class="kpi-sub">PIX ${E.formatBRL(rep.byMethod.PIX)} • Din ${E.formatBRL(rep.byMethod.DINHEIRO)}</span>
+            </div>
+            <div class="kpi-card" style="padding:10px 12px;">
+              <span class="kpi-label">Fiado Hoje</span>
+              <span class="kpi-value num ${rep.pendente > 0 ? "text-amber" : ""}" style="font-size:1.15rem;">${E.formatBRL(rep.pendente)}</span>
+              <span class="kpi-sub">${rep.pendingList.length} pendente(s)</span>
+            </div>
+            <div class="kpi-card" style="padding:10px 12px;">
+              <span class="kpi-label">Gastos / Lucro</span>
+              <span class="kpi-value num ${rep.lucroDia >= 0 ? "text-green" : "text-red"}" style="font-size:1.15rem;">${E.formatBRL(rep.lucroDia)}</span>
+              <span class="kpi-sub">Gastos: ${E.formatBRL(rep.gastos)}</span>
+            </div>
+          </div>
+
+          ${rep.byProduct.length > 0 ? `
+            <div style="margin-bottom:10px;">
+              <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:5px;">ITENS VENDIDOS NO DIA</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${rep.byProduct.map((p) => `<span class="badge badge-muted">${p.qtd}x ${E.escapeHtml(p.nome)} (${E.formatBRL(p.total)})</span>`).join("")}
+              </div>
+            </div>
+          ` : `<div class="muted" style="text-align:center;padding:8px 0;font-size:0.84rem;">Nenhuma venda registrada em ${E.formatDateBR(selectedDate)}.</div>`}
+
+          ${rep.pendingList.length > 0 ? `
+            <div style="margin-bottom:10px;">
+              <div style="font-size:0.78rem;font-weight:700;color:var(--amber);margin-bottom:5px;">FIADO DE HOJE</div>
+              ${rep.pendingList.map((p) => `<div style="font-size:0.82rem;padding:4px 8px;background:var(--surface-alt);border-radius:7px;margin-bottom:4px;display:flex;justify-content:space-between;"><span><strong>${E.escapeHtml(p.cliente)}</strong> — ${E.escapeHtml(p.itens)}</span><strong class="num text-amber">${E.formatBRL(p.valor)}</strong></div>`).join("")}
+            </div>
+          ` : ""}
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Resumo pronto para WhatsApp (comprovante diário)</label>
+            <textarea id="drWaText" rows="6">${E.escapeHtml(waText)}</textarea>
+          </div>
+        `,
+        footerHtml: `
+          <button class="btn btn-sm" id="drSyncBackup">☁️ Sincronizar + Backup</button>
+          <button class="btn btn-sm" id="drPrintPdf">🖨️ PDF</button>
+          <button class="btn btn-sm" id="drCopy">📋 Copiar</button>
+          <button class="btn btn-whatsapp btn-sm" id="drSendWa">💬 Enviar WhatsApp</button>
+        `,
+        onOpen: () => {
+          document.getElementById("drDateInp").onchange = (e) => {
+            selectedDate = e.target.value || E.todayISO();
+            renderReportModal();
+          };
+          document.getElementById("drSyncBackup").onclick = async () => {
+            try {
+              if (!S.isConnected()) await connectAndSync();
+              else await runSync({ silent: false });
+              if (S.isConnected()) {
+                await S.saveDriveBackup(db);
+                toast("Planilha sincronizada e backup salvo no Google Drive! 🛡️", "success", 4000);
+              }
+              renderReportModal();
+            } catch (err) {
+              toast(err.message || "Erro ao fazer backup.", "error");
+            }
+          };
+          document.getElementById("drCopy").onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(document.getElementById("drWaText").value);
+              toast("Relatório copiado!", "success");
+            } catch {
+              toast("Selecione e copie o texto acima.", "warn");
+            }
+          };
+          document.getElementById("drSendWa").onclick = () => {
+            const text = document.getElementById("drWaText").value;
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+          };
+          document.getElementById("drPrintPdf").onclick = () => {
+            const win = window.open("", "_blank");
+            if (!win) { toast("Permita pop-ups para gerar o PDF do dia.", "warn"); return; }
+            const rowsHtml = rep.sales.map((v) => `
+              <tr>
+                <td>${E.escapeHtml(v.hora || "")}</td>
+                <td><strong>${E.escapeHtml(v.cliente)}</strong></td>
+                <td>${E.escapeHtml(v.itens_resumo)}</td>
+                <td>${E.escapeHtml(v.forma_pgto)} / ${E.escapeHtml(v.status)}</td>
+                <td style="text-align:right;">${E.formatBRL(v.valor_total)}</td>
+              </tr>
+            `).join("");
+            win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatório ${E.formatDateBR(selectedDate)} — Tortinhas da Ester</title>
+              <style>
+                body{font-family:Segoe UI,Arial,sans-serif;color:#1c2115;margin:28px;line-height:1.45;}
+                h1{color:#3f5221;margin:0 0 4px;font-size:20px;}
+                .sub{color:#5b634d;font-size:13px;margin-bottom:18px;}
+                .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;}
+                .box{border:1px solid #dce2ce;border-radius:10px;padding:10px 12px;background:#f6f7f2;}
+                .lbl{font-size:11px;text-transform:uppercase;color:#5b634d;font-weight:700;}
+                .val{font-size:17px;font-weight:800;margin-top:3px;color:#3f5221;}
+                table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px;}
+                th,td{border-bottom:1px solid #dce2ce;padding:7px 8px;text-align:left;}
+                th{background:#556b2f;color:#fff;font-size:11px;text-transform:uppercase;}
+              </style></head><body>
+              <h1>🥧 Tortinhas da Ester — Relatório Diário de Vendas</h1>
+              <div class="sub">Data: <strong>${E.formatDateBR(selectedDate)}</strong> • Gerado em ${E.formatDateBR(E.todayISO())} às ${E.nowTimeHM()} • ${E.escapeHtml(syncStatusText)}</div>
+              <div class="grid">
+                <div class="box"><div class="lbl">Faturado</div><div class="val">${E.formatBRL(rep.faturado)}</div><div>${rep.qtdPedidos} pedidos (${rep.unidades} un.)</div></div>
+                <div class="box"><div class="lbl">Recebido</div><div class="val">${E.formatBRL(rep.recebido)}</div><div>PIX ${E.formatBRL(rep.byMethod.PIX)} | Din ${E.formatBRL(rep.byMethod.DINHEIRO)}</div></div>
+                <div class="box"><div class="lbl">Fiado Hoje</div><div class="val">${E.formatBRL(rep.pendente)}</div><div>${rep.pendingList.length} pendente(s)</div></div>
+                <div class="box"><div class="lbl">Gastos / Lucro</div><div class="val">${E.formatBRL(rep.lucroDia)}</div><div>Gastos: ${E.formatBRL(rep.gastos)}</div></div>
+              </div>
+              <table><thead><tr><th>Hora</th><th>Cliente</th><th>Itens</th><th>Pgto / Status</th><th style="text-align:right;">Valor</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="5">Nenhuma venda registrada nesta data.</td></tr>'}</tbody></table>
+              </body></html>`);
+            win.document.close();
+            win.focus();
+            setTimeout(() => win.print(), 250);
+          };
+        }
+      });
+    }
+
+    renderReportModal();
   }
 
   function downloadFile(content, filename, mime) {
