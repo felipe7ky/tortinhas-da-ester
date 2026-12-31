@@ -190,7 +190,12 @@
   }
 
   function renderProdThumb(prodOrId, nome, emoji, small = false) {
-    const imgUrl = E.getProductImage(prodOrId, nome);
+    let target = prodOrId;
+    if (typeof prodOrId === "string") {
+      const found = E.activeProdutos(db).find((p) => p.id === prodOrId);
+      if (found) target = found;
+    }
+    const imgUrl = E.getProductImage(target, nome);
     if (imgUrl) {
       return `<img class="${small ? "product-thumb-sm" : "product-thumb"}" src="${E.escapeHtml(imgUrl)}" alt="${E.escapeHtml(nome || "")}" loading="lazy" />`;
     }
@@ -1513,7 +1518,10 @@
       ${ui.configSub === "produtos" ? `
         <div class="card">
           <div class="card-header">
-            <h2>🥧 Cardápio &amp; Preços</h2>
+            <div>
+              <h2>🥧 Cardápio &amp; Preços</h2>
+              <span class="muted" style="font-size:0.78rem;">Toque em ✏️ em qualquer item para alterar preço, custo ou enviar uma foto real do seu produto.</span>
+            </div>
             <button class="btn btn-primary btn-sm" id="btnNewProd">+ Novo Produto</button>
           </div>
           <div class="table-wrap">
@@ -2108,9 +2116,31 @@
   }
 
   function openProductModal(existing) {
+    let draftFoto = existing && existing.foto ? existing.foto : "";
+    const previewSrc = draftFoto || (existing ? E.getProductImage(existing) : "");
+
     openModal({
       title: existing ? `✏️ Editar Produto — ${existing.nome}` : "🥧 Novo Produto",
       bodyHtml: `
+        <div class="photo-upload-box">
+          <div class="photo-preview-frame" id="prPhotoFrame">
+            ${previewSrc
+              ? `<img src="${E.escapeHtml(previewSrc)}" alt="Prévia" id="prPhotoImg" />`
+              : `<span style="font-size:2.2rem;">${E.escapeHtml(existing ? existing.emoji : "🥧")}</span>`
+            }
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;font-size:0.86rem;margin-bottom:4px;">Foto do Produto</div>
+            <div class="muted" style="font-size:0.76rem;margin-bottom:8px;">Envie uma foto real da galeria ou câmera do celular. Ela é otimizada e sincronizada automaticamente no Google Sheets!</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <label class="btn btn-primary btn-xs" style="cursor:pointer;">
+                📷 Escolher / Tirar Foto
+                <input type="file" id="prPhotoFile" accept="image/*" style="display:none;" />
+              </label>
+              <button type="button" class="btn btn-xs ${draftFoto ? "" : "hidden"}" id="prPhotoReset">Restaurar padrão</button>
+            </div>
+          </div>
+        </div>
         <div class="form-row">
           <div class="form-group">
             <label>Nome do Produto</label>
@@ -2135,12 +2165,12 @@
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label>Emoji</label>
+            <label>Emoji (fallback sem foto)</label>
             <input type="text" id="prEmoji" value="${E.escapeHtml(existing ? existing.emoji : "🥧")}" />
           </div>
           <div class="form-group">
-            <label>Cor do Card</label>
-            <input type="color" id="prColor" value="${E.escapeHtml(existing ? existing.cor : "#d97706")}" style="height:42px;padding:3px;" />
+            <label>Cor do Destaque</label>
+            <input type="color" id="prColor" value="${E.escapeHtml(existing ? existing.cor : "#556b2f")}" style="height:42px;padding:3px;" />
           </div>
         </div>
         <label style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:0.86rem;cursor:pointer;">
@@ -2153,6 +2183,37 @@
         <button class="btn btn-primary" id="mSave">Salvar Produto</button>
       `,
       onOpen: () => {
+        const frame = document.getElementById("prPhotoFrame");
+        const resetBtn = document.getElementById("prPhotoReset");
+        const fileInp = document.getElementById("prPhotoFile");
+
+        function updatePreview() {
+          const src = draftFoto || (existing ? E.getProductImage({ ...existing, foto: "" }) : "");
+          frame.innerHTML = src
+            ? `<img src="${E.escapeHtml(src)}" alt="Prévia" />`
+            : `<span style="font-size:2.2rem;">${E.escapeHtml(document.getElementById("prEmoji").value || "🥧")}</span>`;
+          resetBtn.classList.toggle("hidden", !draftFoto);
+        }
+
+        fileInp.onchange = async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            toast("Otimizando foto...", "info", 1500);
+            draftFoto = await E.compressProductPhoto(file);
+            updatePreview();
+            toast("Foto pronta! Clique em Salvar Produto.", "success");
+          } catch (err) {
+            toast(err.message || "Erro ao carregar foto.", "error");
+          }
+        };
+
+        resetBtn.onclick = () => {
+          draftFoto = "";
+          fileInp.value = "";
+          updatePreview();
+        };
+
         document.getElementById("mCancel").onclick = closeModal;
         document.getElementById("mSave").onclick = () => {
           const nome = document.getElementById("prName").value.trim();
@@ -2165,8 +2226,9 @@
             existing.preco_venda = E.round2(preco);
             existing.custo_unitario = E.round2(Number(String(document.getElementById("prCost").value).replace(",", ".")) || 0);
             existing.emoji = document.getElementById("prEmoji").value.trim() || "🥧";
-            existing.cor = document.getElementById("prColor").value || "#d97706";
+            existing.cor = document.getElementById("prColor").value || "#556b2f";
             existing.ativo = document.getElementById("prActive").checked;
+            existing.foto = draftFoto;
             existing.updated_at = nowIso;
           } else {
             db.produtos.push({
@@ -2176,16 +2238,17 @@
               preco_venda: E.round2(preco),
               custo_unitario: E.round2(Number(String(document.getElementById("prCost").value).replace(",", ".")) || 0),
               emoji: document.getElementById("prEmoji").value.trim() || "🥧",
-              cor: document.getElementById("prColor").value || "#d97706",
+              cor: document.getElementById("prColor").value || "#556b2f",
               ativo: document.getElementById("prActive").checked,
               ordem: db.produtos.length + 1,
+              foto: draftFoto,
               updated_at: nowIso,
               deleted: false
             });
           }
           closeModal();
           commitChange(true);
-          toast("Produto salvo!", "success");
+          toast("Produto e foto salvos!", "success");
           render();
         };
       }
