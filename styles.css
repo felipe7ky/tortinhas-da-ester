@@ -872,7 +872,7 @@ tr:hover td { background: var(--surface-alt); }
 /* Toast */
 .toast-container {
   position: fixed;
-  top: 16px;
+  top: 72px;
   right: 16px;
   z-index: 90;
   display: flex;
@@ -956,7 +956,7 @@ tr:hover td { background: var(--surface-alt); }
   border: 1px solid var(--border);
   padding: 2px 6px;
   border-radius: 6px;
-  word-break: break-all;
+  white-space: nowrap;
 }
 
 /* Responsive */
