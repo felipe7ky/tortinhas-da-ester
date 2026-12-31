@@ -20,6 +20,7 @@ const SheetsSync = (() => {
   ].join(" ");
 
   const CFG_KEY = "tortinhas_ester_sync_cfg_v1";
+  const TOKEN_KEY = "tortinhas_ester_token_v1";
   const BACKUP_FILE_NAME = "tortinhas-da-ester-backup.json";
 
   const SCHEMAS = {
@@ -61,6 +62,42 @@ const SheetsSync = (() => {
   let tokenExpiresAt = 0;
   let gisLoaded = false;
   let currentUser = null;
+
+  function restoreSession() {
+    try {
+      const raw = localStorage.getItem(TOKEN_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.accessToken && Number(parsed.tokenExpiresAt) > Date.now() + 30000) {
+        accessToken = parsed.accessToken;
+        tokenExpiresAt = Number(parsed.tokenExpiresAt);
+        currentUser = parsed.currentUser || null;
+        return true;
+      }
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  function persistSession() {
+    try {
+      if (accessToken && tokenExpiresAt > Date.now() + 30000) {
+        localStorage.setItem(TOKEN_KEY, JSON.stringify({
+          accessToken,
+          tokenExpiresAt,
+          currentUser
+        }));
+      } else {
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  restoreSession();
 
   function loadConfig() {
     const pre = window.__TORTINHAS_CONFIG__ || {};
@@ -157,6 +194,7 @@ const SheetsSync = (() => {
           picture: u.picture || ""
         };
         saveConfig({ lastUserEmail: currentUser.email, lastUserName: currentUser.name });
+        persistSession();
         return currentUser;
       }
     } catch {
@@ -187,6 +225,7 @@ const SheetsSync = (() => {
           }
           accessToken = resp.access_token;
           tokenExpiresAt = Date.now() + Number(resp.expires_in || 3600) * 1000;
+          persistSession();
           resolve(accessToken);
         },
         error_callback: (err) => {
@@ -212,6 +251,7 @@ const SheetsSync = (() => {
     accessToken = null;
     tokenExpiresAt = 0;
     currentUser = null;
+    persistSession();
   }
 
   async function apiFetch(url, options = {}) {
@@ -226,6 +266,7 @@ const SheetsSync = (() => {
     if (res.status === 401) {
       accessToken = null;
       tokenExpiresAt = 0;
+      persistSession();
       throw new Error("Sessão Google expirada. Faça login novamente.");
     }
     if (!res.ok) {
@@ -768,7 +809,7 @@ const SheetsSync = (() => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW",
         data
       })
     });
