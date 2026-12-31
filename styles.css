@@ -506,6 +506,151 @@ body {
   display: block;
 }
 
+/* Lote Modal Product Cards & Extra Expenses */
+.lote-prod-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+.lote-prod-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 10px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.lote-prod-card.has-qty {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+[data-theme="dark"] .lote-prod-card.has-qty {
+  background: rgba(143, 176, 83, 0.14);
+}
+.lote-prod-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.lote-prod-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  background: #f7f4ee;
+  flex-shrink: 0;
+}
+.lote-prod-emoji {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+.lote-prod-info {
+  min-width: 0;
+  flex: 1;
+}
+.lote-prod-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lote-prod-price {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.lote-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.lote-qty-row input {
+  text-align: center;
+  font-weight: 800;
+  padding: 6px 4px;
+  font-size: 0.92rem;
+}
+.lote-qty-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.lote-qty-btn.plus {
+  background: var(--brand);
+  color: #fff;
+  border-color: transparent;
+}
+
+.lote-exp-section {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+}
+.lote-exp-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.lote-exp-row input, .lote-exp-row select {
+  padding: 7px 9px;
+  font-size: 0.84rem;
+}
+.lote-exp-row-full {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.lote-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: var(--brand-soft);
+  border: 1px solid rgba(85, 107, 47, 0.28);
+  border-radius: 11px;
+  padding: 9px 11px;
+  margin-bottom: 12px;
+  font-size: 0.78rem;
+}
+.lote-summary-strip strong {
+  display: block;
+  font-size: 0.96rem;
+  margin-top: 1px;
+}
+@media (max-width: 520px) {
+  .lote-prod-grid { grid-template-columns: 1fr; }
+  .lote-summary-strip { grid-template-columns: 1fr; }
+}
+
 .product-top {
   display: flex;
   align-items: flex-start;
