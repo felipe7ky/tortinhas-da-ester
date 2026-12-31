@@ -6,9 +6,8 @@ window.__TORTINHAS_CONFIG__ = {
   googleClientId: "1006975499148-btnbme3ok5s7bepfrgrrdbkcr0n5b5rt.apps.googleusercontent.com",
   defaultSpreadsheetId: "1mxqIAoSWo5n2Iqbx3m8aq9kTheaks5zicEgVAlN6FZA",
   defaultSpreadsheetName: "CLIENTES - ESTER",
+  legacyMinDate: "2026-08-01",
   legacySheetNames: [
-    "VENDAS JUNHO",
-    "VENDAS JULHO",
     "VENDAS AGOSTO",
     "VENDAS SETEMBRO",
     "VENDAS OUTUBRO",
