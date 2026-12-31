@@ -226,14 +226,20 @@
     }
   }
 
+  let lastAutoSyncMs = 0;
+
   async function connectAndSync() {
     if (syncInFlight) return;
     try {
       if (!S.isConnected()) {
         syncInFlight = true;
         updateTopbarUi();
-        await S.signIn({ interactive: true });
-        toast(`Bem-vindo(a), ${getUserLabel()}! Conectando planilha...`, "success");
+        try {
+          await S.signIn({ interactive: true });
+        } finally {
+          syncInFlight = false;
+        }
+        toast(`Conectado como ${getUserLabel()}! Sincronizando planilha...`, "success", 2500);
       }
       await runSync({ silent: false });
     } catch (err) {
@@ -261,6 +267,7 @@
       db = merged;
       E.saveLocalDb(db, false);
       E.clearDirty();
+      lastAutoSyncMs = Date.now();
       // Auto-select latest month that has data on dashboard if current month has none
       const months = E.getAvailableMonths(db);
       if (months.length > 0 && !months.includes(ui.dashMonth)) {
@@ -2506,5 +2513,19 @@
     if (months.length > 0) ui.dashMonth = months[0];
 
     render();
+
+    // Auto-sync on startup if Google session was restored from localStorage
+    if (S.isConnected()) {
+      runSync({ silent: true });
+    }
+
+    // Auto-sync when returning to the app on mobile (after camera/gallery or switching apps)
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && S.isConnected() && !syncInFlight) {
+        if (E.isDirty() || Date.now() - lastAutoSyncMs > 25000) {
+          runSync({ silent: true });
+        }
+      }
+    });
   });
 })();
