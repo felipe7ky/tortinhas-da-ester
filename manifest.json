@@ -1,6 +1,6 @@
 {
-  "name": "Tortinhas da Ester — Gestão Efélix",
-  "short_name": "Efélix",
+  "name": "Tortinhas da Ester — Gestão Efelix",
+  "short_name": "Efelix",
   "description": "Sistema profissional de controle de vendas, estoque semanal, gastos, lucros e fiado integrado ao Google Sheets e Drive.",
   "start_url": "./",
   "display": "standalone",
