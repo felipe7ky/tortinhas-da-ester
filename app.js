@@ -150,7 +150,7 @@
       const syncTime = cfg.lastSyncAt
         ? new Date(cfg.lastSyncAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
         : "";
-      sub.textContent = `Gestão Efélix • ${user ? user.name : cfg.lastUserName || "Google"}${syncTime ? ` (${syncTime})` : ""}`;
+      sub.textContent = `Gestão Efelix • ${user ? user.name : cfg.lastUserName || "Google"}${syncTime ? ` (${syncTime})` : ""}`;
     } else {
       if (E.isDirty()) {
         dot.classList.add("dirty");
@@ -158,7 +158,7 @@
       } else {
         lbl.textContent = "Conectar Google";
       }
-      sub.textContent = "Gestão Efélix • Toque em Conectar Google";
+      sub.textContent = "Gestão Efelix • Toque em Conectar Google";
     }
 
     // Update debtors count badge
