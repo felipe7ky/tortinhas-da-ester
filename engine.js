@@ -18,7 +18,7 @@ const TortinhasEngine = (() => {
   ];
 
   const PAYMENT_METHODS = [
-    { id: "PIX", label: "PIX", emoji: "⚡", color: "#059669" },
+    { id: "PIX", label: "PIX", emoji: "❖", color: "#059669" },
     { id: "DINHEIRO", label: "Dinheiro", emoji: "💵", color: "#16a34a" },
     { id: "CARTAO", label: "Cartão", emoji: "💳", color: "#2563eb" },
     { id: "PENDENTE", label: "Fiado / Pendente", emoji: "⏳", color: "#d97706" }
@@ -116,7 +116,7 @@ const TortinhasEngine = (() => {
     meta_semanal: "300",
     meta_mensal: "1200",
     lote_ativo_id: "",
-    mensagem_cobranca: "Oi {cliente}! Tudo bem? 😊\nPassando só para enviar o resuminho das *Tortinhas da Ester* em aberto:\n\n{detalhes}\n*Total em aberto: {valor}*\n\nChave PIX: {pix}\n({nome_pix})\n\nQualquer dúvida estou por aqui! Obrigada 💛🥧"
+    mensagem_cobranca: "Oi {cliente}! Tudo bem? 😊\nPassando só para enviar o resuminho das *Tortinhas da Ester* em aberto:\n\n{detalhes}\n*Total em aberto: {valor}*\n\n❖ Chave PIX: {pix}\n({nome_pix})\n\nQualquer dúvida estou por aqui! Obrigada 💛"
   };
 
   function createEmptyDb() {
@@ -557,7 +557,28 @@ const TortinhasEngine = (() => {
     const cfg = db.config || DEFAULT_CONFIG;
     const tpl = cfg.mensagem_cobranca || DEFAULT_CONFIG.mensagem_cobranca;
     const details = debtor.vendas
-      .map((v) => `• ${formatDateBR(v.data)}: ${v.itens_resumo || `${v.qtd_total} un.`} — ${formatBRL(v.saldo_devedor)}`)
+      .map((v) => {
+        const itemsTxt = v.itens_resumo || `${v.qtd_total} un.`;
+        const desc = round2(v.desconto || 0);
+        const pago = round2(v.valor_pago || 0);
+        const bruto = round2(v.valor_total + desc);
+        const parts = [];
+        if (desc > 0.005) {
+          parts.push(`Subtotal: ${formatBRL(bruto)}`);
+          parts.push(`Desconto: -${formatBRL(desc)}`);
+          parts.push(`Total: ${formatBRL(v.valor_total)}`);
+        } else if (pago > 0.005) {
+          parts.push(`Total: ${formatBRL(v.valor_total)}`);
+        }
+        if (pago > 0.005) {
+          parts.push(`Já pago: ${formatBRL(pago)}`);
+          parts.push(`Resta: ${formatBRL(v.saldo_devedor)}`);
+        }
+        if (parts.length > 0) {
+          return `• ${formatDateBR(v.data)}: ${itemsTxt} (${parts.join(" | ")})`;
+        }
+        return `• ${formatDateBR(v.data)}: ${itemsTxt} — ${formatBRL(v.saldo_devedor)}`;
+      })
       .join("\n");
     return tpl
       .replace(/\{cliente\}/g, debtor.cliente)
@@ -677,6 +698,11 @@ const TortinhasEngine = (() => {
       if (filter.mode === "today") return iso === today;
       if (filter.mode === "week") return iso >= weekAgo && iso <= today;
       if (filter.mode === "month") return iso.slice(0, 7) === filter.month;
+      if (filter.mode === "range") {
+        if (filter.dateFrom && iso < filter.dateFrom) return false;
+        if (filter.dateTo && iso > filter.dateTo) return false;
+        return true;
+      }
       return true;
     };
 
@@ -931,7 +957,7 @@ const TortinhasEngine = (() => {
       `• Pedidos: *${report.qtdPedidos}* (${report.unidades} unidades)`,
       `• Faturado hoje: *${formatBRL(report.faturado)}*`,
       `• Recebido hoje: *${formatBRL(report.recebido)}*`,
-      `   ⚡ PIX: ${formatBRL(report.byMethod.PIX)}`,
+      `   ❖ PIX: ${formatBRL(report.byMethod.PIX)}`,
       `   💵 Dinheiro: ${formatBRL(report.byMethod.DINHEIRO)}`,
       ...(report.byMethod.CARTAO > 0 ? [`   💳 Cartão: ${formatBRL(report.byMethod.CARTAO)}`] : []),
       `• A receber (Fiado hoje): *${formatBRL(report.pendente)}*`,
@@ -957,6 +983,201 @@ const TortinhasEngine = (() => {
       lines.push(``, `☁️ Status nuvem: ${syncLabel}`);
     }
     return lines.join("\n");
+  }
+
+  // =========================================================================
+  // SMART STOCK BROADCAST & VIP PERSONALIZED OUTREACH
+  // =========================================================================
+  function inferProductCategory(prodObj, nomeFallback = "") {
+    if (prodObj && prodObj.categoria) return prodObj.categoria;
+    const n = String((prodObj && prodObj.nome) || nomeFallback || "").toLowerCase();
+    if (n.includes("frango") || n.includes("empada") || n.includes("salgad")) return "Salgado";
+    return "Doce";
+  }
+
+  function getAvailableStockItems(db) {
+    const activeLote = getActiveLote(db);
+    if (!activeLote) return { lote: null, items: [] };
+    const lm = getLoteMetrics(db, activeLote.id);
+    if (!lm) return { lote: activeLote, items: [] };
+    const prodCatalog = new Map(activeProdutos(db).map((p) => [p.id, p]));
+
+    const items = lm.stockRows
+      .filter((r) => r.disponivel > 0)
+      .map((r) => {
+        const p = prodCatalog.get(r.produto_id);
+        return {
+          ...r,
+          preco_venda: p ? p.preco_venda : 0,
+          categoria: inferProductCategory(p, r.nome),
+          produtoObj: p || null
+        };
+      })
+      .sort((a, b) => b.disponivel - a.disponivel);
+
+    return { lote: activeLote, items };
+  }
+
+  function buildStockBroadcastMessage(db, { includeQty = true } = {}) {
+    const { lote, items } = getAvailableStockItems(db);
+    if (!lote) {
+      return "Oi pessoal! 😊 Passando para avisar das delícias *Caseirinhos Efélix* disponíveis hoje! Me chama aqui para garantir o seu 💛";
+    }
+    if (items.length === 0) {
+      return "Oi pessoal! 😊 Todas as unidades deste lote já esgotaram hoje! Em breve trago fornada nova dos *Caseirinhos Efélix* 💛";
+    }
+
+    const doces = items.filter((i) => i.categoria === "Doce");
+    const salgados = items.filter((i) => i.categoria === "Salgado");
+    const outros = items.filter((i) => i.categoria !== "Doce" && i.categoria !== "Salgado");
+
+    const fmtLine = (it) => {
+      const qtyTxt = includeQty
+        ? (it.disponivel <= 3 ? ` _(últimas ${it.disponivel} un.!)_` : ` _(${it.disponivel} disp.)_`)
+        : "";
+      const priceTxt = it.preco_venda > 0 ? ` — *${formatBRL(it.preco_venda)}*` : "";
+      return `• ${it.nome}${priceTxt}${qtyTxt}`;
+    };
+
+    const lines = [
+      `Oi pessoal! Tudo bem? 😊`,
+      `Ainda temos delícias fresquinhas dos *Caseirinhos Efélix* disponíveis hoje:`,
+      ``
+    ];
+
+    if (doces.length > 0) {
+      lines.push(`✨ *DOCES*`);
+      doces.forEach((it) => lines.push(fmtLine(it)));
+      lines.push(``);
+    }
+    if (salgados.length > 0) {
+      lines.push(`✨ *SALGADOS*`);
+      salgados.forEach((it) => lines.push(fmtLine(it)));
+      lines.push(``);
+    }
+    if (outros.length > 0) {
+      lines.push(`✨ *OUTROS*`);
+      outros.forEach((it) => lines.push(fmtLine(it)));
+      lines.push(``);
+    }
+
+    lines.push(`Quem quiser garantir o seu, é só me responder aqui antes que acabe! 💛`);
+    return lines.join("\n");
+  }
+
+  function getVipStockSuggestions(db, limit = 12) {
+    const { lote, items: availItems } = getAvailableStockItems(db);
+    const prodCatalog = new Map(activeProdutos(db).map((p) => [p.id, p]));
+    const cliByLow = new Map(activeClientes(db).map((c) => [c.nome.toLowerCase(), c]));
+
+    const custStats = new Map();
+    for (const v of activeVendas(db)) {
+      const name = String(v.cliente || "").trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!custStats.has(key)) {
+        custStats.set(key, {
+          cliente: name,
+          clienteObj: cliByLow.get(key) || null,
+          pedidos: 0,
+          totalGasto: 0,
+          totalUnidades: 0,
+          prodCounts: new Map(), // prodKey -> { id, nome, categoria, qtd }
+          catCounts: new Map()   // categoria -> qtd
+        });
+      }
+      const st = custStats.get(key);
+      st.pedidos += 1;
+      st.totalGasto = round2(st.totalGasto + v.valor_total);
+      st.totalUnidades += Number(v.qtd_total || 0);
+
+      for (const it of (v.itens || [])) {
+        const pid = it.produto_id || it.nome;
+        const pObj = prodCatalog.get(it.produto_id);
+        const pName = pObj ? pObj.nome : it.nome;
+        const cat = inferProductCategory(pObj, pName);
+        const q = Number(it.qtd || 0);
+        if (!st.prodCounts.has(pid)) {
+          st.prodCounts.set(pid, { id: pid, nome: pName, categoria: cat, qtd: 0 });
+        }
+        st.prodCounts.get(pid).qtd += q;
+        st.catCounts.set(cat, (st.catCounts.get(cat) || 0) + q);
+      }
+    }
+
+    const ranked = Array.from(custStats.values())
+      .sort((a, b) => b.totalGasto - a.totalGasto || b.pedidos - a.pedidos)
+      .slice(0, limit);
+
+    return ranked.map((st) => {
+      const sortedProds = Array.from(st.prodCounts.values()).sort((a, b) => b.qtd - a.qtd);
+      const favProd = sortedProds[0] || null;
+      const sortedCats = Array.from(st.catCounts.entries()).sort((a, b) => b[1] - a[1]);
+      const favCat = sortedCats[0] ? sortedCats[0][0] : "Doce";
+      const firstName = st.cliente.split(" ")[0];
+
+      // Match against available stock
+      const exactMatch = favProd
+        ? availItems.find((a) => a.produto_id === favProd.id || a.nome.toLowerCase() === favProd.nome.toLowerCase())
+        : null;
+      const sameCatMatches = availItems.filter((a) => a.categoria === favCat);
+      const otherMatches = availItems.filter((a) => !exactMatch || a.produto_id !== exactMatch.produto_id);
+
+      let matchType = "none";
+      let highlightItem = null;
+      let badgeText = "Sem estoque no lote";
+      let message = "";
+
+      if (availItems.length === 0) {
+        matchType = "none";
+        message = `Oi ${firstName}! Tudo bem? 😊 Passando só pra avisar que a fornada de hoje acabou, mas na próxima já reservo o seu favorito! 💛`;
+      } else if (exactMatch) {
+        matchType = "favorite";
+        highlightItem = exactMatch;
+        badgeText = `Tem favorito: ${exactMatch.nome} (${exactMatch.disponivel} rest.)`;
+        const extras = otherMatches.slice(0, 3).map((x) => `${x.nome} (${formatBRL(x.preco_venda)})`).join(", ");
+        message =
+          `Oi ${firstName}! Tudo bem? 😊\n` +
+          `Lembrei de você porque ainda tenho *${exactMatch.nome}* fresquinha disponível hoje (${formatBRL(exactMatch.preco_venda)} — restam ${exactMatch.disponivel} un.)!\n` +
+          (extras ? `Também temos: ${extras}.\n` : "") +
+          `Quer que eu já deixe separadinho pra você? 💛`;
+      } else if (sameCatMatches.length > 0) {
+        matchType = "category";
+        highlightItem = sameCatMatches[0];
+        const catAdj = favCat === "Doce" ? "docinho" : "salgadinho";
+        badgeText = `Substituto ${favCat}: ${highlightItem.nome} (${highlightItem.disponivel} rest.)`;
+        const listSame = sameCatMatches.map((x) => `• ${x.nome} — ${formatBRL(x.preco_venda)} (${x.disponivel} rest.)`).join("\n");
+        message =
+          `Oi ${firstName}! Tudo bem? 😊\n` +
+          `Hoje ${favProd ? `a *${favProd.nome}* acabou` : "o seu favorito acabou"}, mas como sei que você adora um ${catAdj}, ainda tenho essas opções maravilhosas disponíveis:\n\n` +
+          `${listSame}\n\n` +
+          `Quer que eu separe pra você experimentar? 💛`;
+      } else {
+        matchType = "other";
+        highlightItem = availItems[0];
+        badgeText = `Outras opções disponíveis (${availItems.length})`;
+        const listAll = availItems.map((x) => `• ${x.nome} — ${formatBRL(x.preco_venda)} (${x.disponivel} rest.)`).join("\n");
+        message =
+          `Oi ${firstName}! Tudo bem? 😊\n` +
+          `Ainda tenho algumas delícias disponíveis hoje:\n\n${listAll}\n\n` +
+          `Quer que eu deixe algum separado pra você? 💛`;
+      }
+
+      return {
+        cliente: st.cliente,
+        whatsapp: (st.clienteObj && st.clienteObj.whatsapp) || "",
+        pedidos: st.pedidos,
+        totalGasto: st.totalGasto,
+        totalUnidades: st.totalUnidades,
+        favProdName: favProd ? favProd.nome : "Variados",
+        favProdQtd: favProd ? favProd.qtd : 0,
+        favCat,
+        matchType,
+        highlightItem,
+        badgeText,
+        message
+      };
+    });
   }
 
   function exportSalesCsv(vendas) {
@@ -1024,6 +1245,9 @@ const TortinhasEngine = (() => {
     mergeCustomers,
     getDailyReport,
     buildDailyReportWhatsApp,
+    getAvailableStockItems,
+    buildStockBroadcastMessage,
+    getVipStockSuggestions,
     exportSalesCsv
   };
 })();
