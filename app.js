@@ -27,12 +27,16 @@
 
   // Dashboard & List filters
   const ui = {
-    dashMode: "month", // today | week | lote | month | all
+    dashMode: "month", // today | week | lote | month | range | all
     dashMonth: E.todayISO().slice(0, 7),
+    dashDateFrom: E.todayISO().slice(0, 8) + "01",
+    dashDateTo: E.todayISO(),
     debtSearch: "",
     debtSort: "valor", // valor | antigo | nome
     salesSearch: "",
     salesMonth: "ALL",
+    salesDateFrom: "",
+    salesDateTo: "",
     salesStatus: "ALL",
     salesMethod: "ALL",
     salesLote: "ALL",
@@ -146,7 +150,7 @@
       const syncTime = cfg.lastSyncAt
         ? new Date(cfg.lastSyncAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
         : "";
-      sub.textContent = `${user ? user.name : cfg.lastUserName || "Google"} • ${cfg.spreadsheetTitle}${syncTime ? ` (${syncTime})` : ""}`;
+      sub.textContent = `Gestão Efélix • ${user ? user.name : cfg.lastUserName || "Google"}${syncTime ? ` (${syncTime})` : ""}`;
     } else {
       if (E.isDirty()) {
         dot.classList.add("dirty");
@@ -154,7 +158,7 @@
       } else {
         lbl.textContent = "Conectar Google";
       }
-      sub.textContent = "Offline / Local • Toque em Conectar Google";
+      sub.textContent = "Gestão Efélix • Toque em Conectar Google";
     }
 
     // Update debtors count badge
@@ -389,7 +393,10 @@
         <div class="lote-strip">
           <span class="sec-title"><span class="sec-ico">${SVG.box}</span><strong>${E.escapeHtml(loteMetrics.lote.nome)}</strong> • Restam <strong>${loteMetrics.totalDisponivel}</strong>/${loteMetrics.totalTrouxe}:</span>
           ${pills || `<span class="muted">Sem estoque cadastrado neste lote</span>`}
-          <button class="btn btn-xs btn-ghost" style="margin-left:auto" id="btnPosManageLote">Gerenciar Lote</button>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-xs btn-whatsapp" id="btnPosBroadcastStock">📣 Divulgar Estoque</button>
+            <button class="btn btn-xs btn-ghost" id="btnPosManageLote">Gerenciar Lote</button>
+          </div>
         </div>
       `;
     } else {
@@ -506,7 +513,7 @@
             <div class="pay-grid">
               ${E.PAYMENT_METHODS.map((pm) => `
                 <button type="button" class="pay-opt ${pos.forma_pgto === pm.id ? "active" : ""}" data-method="${pm.id}">
-                  ${SVG[pm.id] || ""} <span>${pm.label}</span>
+                  ${pm.id === "PIX" ? `<span style="font-size:1rem;line-height:1;">❖</span>` : (SVG[pm.id] || "")} <span>${pm.label}</span>
                 </button>
               `).join("")}
             </div>
@@ -691,10 +698,23 @@
     const dInp = document.getElementById("posDateInput");
     if (dInp) dInp.onchange = () => { pos.data = dInp.value || E.todayISO(); };
     const discInp = document.getElementById("posDiscountInput");
-    if (discInp) discInp.oninput = () => { pos.desconto = discInp.value; render(); };
+    if (discInp) {
+      discInp.oninput = () => {
+        pos.desconto = discInp.value;
+        const dVal = Math.max(0, Number(String(pos.desconto).replace(",", ".")) || 0);
+        const newTot = Math.max(0, E.round2(bruto - dVal));
+        const totEl = view.querySelector(".cart-total-row .text-brand");
+        if (totEl) totEl.textContent = E.formatBRL(newTot);
+        const regBtn = document.getElementById("btnRegisterSale");
+        if (regBtn && totalQty > 0) regBtn.textContent = `✓ Registrar Venda — ${E.formatBRL(newTot)}`;
+      };
+      discInp.onchange = () => render();
+    }
     const obsInp = document.getElementById("posObsInput");
     if (obsInp) obsInp.oninput = () => { pos.obs = obsInp.value; };
 
+    const btnBroadcastStock = document.getElementById("btnPosBroadcastStock");
+    if (btnBroadcastStock) btnBroadcastStock.onclick = () => openStockBroadcastModal("geral");
     const btnManageLote = document.getElementById("btnPosManageLote");
     if (btnManageLote) btnManageLote.onclick = () => switchTab("lotes");
     const btnNewLote = document.getElementById("btnPosNewLote");
@@ -809,6 +829,8 @@
     const m = E.getPeriodMetrics(db, {
       mode: ui.dashMode,
       month: ui.dashMonth,
+      dateFrom: ui.dashDateFrom,
+      dateTo: ui.dashDateTo,
       loteId: activeLote ? activeLote.id : ""
     });
 
@@ -833,12 +855,19 @@
             <button class="chip ${ui.dashMode === "week" ? "active" : ""}" data-dmode="week">Últimos 7 dias</button>
             ${activeLote ? `<button class="chip ${ui.dashMode === "lote" ? "active" : ""}" data-dmode="lote">Lote Ativo</button>` : ""}
             <button class="chip ${ui.dashMode === "month" ? "active" : ""}" data-dmode="month">Por Mês</button>
+            <button class="chip ${ui.dashMode === "range" ? "active" : ""}" data-dmode="range">Entre Datas</button>
             <button class="chip ${ui.dashMode === "all" ? "active" : ""}" data-dmode="all">Todo Período</button>
           </div>
           ${ui.dashMode === "month" ? `
             <select id="dashMonthSel" style="width:auto;min-width:150px;padding:7px 11px;">
               ${months.map((ym) => `<option value="${ym}" ${ym === ui.dashMonth ? "selected" : ""}>${E.formatMonthLabel(ym)}</option>`).join("")}
             </select>
+          ` : ""}
+          ${ui.dashMode === "range" ? `
+            <div class="date-range-inline">
+              <label>De <input type="date" id="dashFromInp" value="${E.escapeHtml(ui.dashDateFrom)}" /></label>
+              <label>Até <input type="date" id="dashToInp" value="${E.escapeHtml(ui.dashDateTo)}" /></label>
+            </div>
           ` : ""}
           <button class="btn btn-primary btn-sm" id="btnDashDailyReport">📋 Relatório do Dia</button>
         </div>
@@ -900,7 +929,7 @@
             <div class="stacked-seg" style="width:${pctPen}%;background:#d97706;" title="Pendente"></div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;font-size:0.86rem;">
-            <div>⚡ <strong>PIX:</strong> <span class="num">${E.formatBRL(m.byPayment.PIX)}</span> <span class="muted">(${E.formatPct(pctPix)})</span></div>
+            <div>❖ <strong>PIX:</strong> <span class="num">${E.formatBRL(m.byPayment.PIX)}</span> <span class="muted">(${E.formatPct(pctPix)})</span></div>
             <div>💵 <strong>Dinheiro:</strong> <span class="num">${E.formatBRL(m.byPayment.DINHEIRO)}</span> <span class="muted">(${E.formatPct(pctDin)})</span></div>
             <div>💳 <strong>Cartão:</strong> <span class="num">${E.formatBRL(m.byPayment.CARTAO)}</span> <span class="muted">(${E.formatPct(pctCar)})</span></div>
             <div>⏳ <strong>Pendente:</strong> <span class="num text-amber">${E.formatBRL(m.byPayment.PENDENTE)}</span> <span class="muted">(${E.formatPct(pctPen)})</span></div>
@@ -910,7 +939,7 @@
         <!-- Monthly Evolution Chart -->
         <div class="card">
           <div class="card-header">
-            <h3>📈 Evolução Mensal</h3>
+            <h3>Evolução Mensal</h3>
             <span class="muted" style="font-size:0.75rem;">■ Faturado &nbsp; <span class="text-red">■ Gastos</span></span>
           </div>
           ${m.monthlySeries.length === 0 ? `<div class="empty-state" style="padding:18px;">Sem histórico mensal ainda.</div>` : `
@@ -956,7 +985,7 @@
 
         <!-- Top Customers -->
         <div class="card">
-          <div class="card-header"><h3>🏆 Melhores Clientes</h3></div>
+          <div class="card-header"><h3>🌟 Melhores Clientes</h3></div>
           ${m.topCustomers.length === 0 ? `<div class="muted">Nenhuma venda neste período.</div>` : `
             <div class="table-wrap">
               <table>
@@ -983,6 +1012,10 @@
     });
     const mSel = document.getElementById("dashMonthSel");
     if (mSel) mSel.onchange = () => { ui.dashMonth = mSel.value; render(); };
+    const dFrom = document.getElementById("dashFromInp");
+    if (dFrom) dFrom.onchange = () => { ui.dashDateFrom = dFrom.value; render(); };
+    const dTo = document.getElementById("dashToInp");
+    if (dTo) dTo.onchange = () => { ui.dashDateTo = dTo.value; render(); };
     const goDebt = document.getElementById("dashGoDebtors");
     if (goDebt) goDebt.onclick = (e) => { e.preventDefault(); switchTab("devedores"); };
     const btnDashRep = document.getElementById("btnDashDailyReport");
@@ -993,17 +1026,9 @@
   // VIEW 3: QUEM DEVE (FIADO & COBRANÇAS)
   // =========================================================================
   function renderDebtorsView(view) {
-    let debtors = E.getDebtors(db);
-    const totalReceivable = E.round2(debtors.reduce((s, d) => s + d.totalDevido, 0));
-    const totalOrders = debtors.reduce((s, d) => s + d.qtdPedidos, 0);
-
-    if (ui.debtSearch.trim()) {
-      const q = ui.debtSearch.trim().toLowerCase();
-      debtors = debtors.filter((d) => d.cliente.toLowerCase().includes(q));
-    }
-    if (ui.debtSort === "antigo") debtors.sort((a, b) => b.diasAtraso - a.diasAtraso || b.totalDevido - a.totalDevido);
-    else if (ui.debtSort === "nome") debtors.sort((a, b) => a.cliente.localeCompare(b.cliente, "pt-BR"));
-    else debtors.sort((a, b) => b.totalDevido - a.totalDevido);
+    const allDebtors = E.getDebtors(db);
+    const totalReceivable = E.round2(allDebtors.reduce((s, d) => s + d.totalDevido, 0));
+    const totalOrders = allDebtors.reduce((s, d) => s + d.qtdPedidos, 0);
 
     const recentPayments = E.activePagamentos(db)
       .slice()
@@ -1019,13 +1044,13 @@
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Clientes em Aberto</span>
-          <span class="kpi-value num">${E.getDebtors(db).length}</span>
-          <span class="kpi-sub">${totalOrders} pedidos pendentes/parciais</span>
+          <span class="kpi-value num">${allDebtors.length}</span>
+          <span class="kpi-sub">${totalOrders} ${totalOrders === 1 ? "pedido pendente/parcial" : "pedidos pendentes/parciais"}</span>
         </div>
       </div>
 
       <div class="filter-bar">
-        <input type="text" id="debtSearchInp" placeholder="🔎 Filtrar cliente devedor..." value="${E.escapeHtml(ui.debtSearch)}" />
+        <input type="text" id="debtSearchInp" autocomplete="off" placeholder="🔎 Filtrar cliente devedor..." value="${E.escapeHtml(ui.debtSearch)}" />
         <select id="debtSortSel">
           <option value="valor" ${ui.debtSort === "valor" ? "selected" : ""}>Ordenar: Maior valor</option>
           <option value="antigo" ${ui.debtSort === "antigo" ? "selected" : ""}>Ordenar: Mais antigo</option>
@@ -1033,11 +1058,49 @@
         </select>
       </div>
 
-      ${debtors.length === 0 ? `
+      <div id="debtorsListArea"></div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-header"><h3>📜 Últimos Recebimentos &amp; Quitações</h3></div>
+        ${recentPayments.length === 0 ? `<div class="muted">Nenhum recebimento registrado ainda.</div>` : `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Data</th><th>Cliente</th><th>Forma</th><th>Obs</th><th class="col-right">Valor</th></tr></thead>
+              <tbody>
+                ${recentPayments.map((p) => `
+                  <tr>
+                    <td class="num">${E.formatDateBR(p.data)} ${E.escapeHtml(p.hora || "")}</td>
+                    <td><strong>${E.escapeHtml(p.cliente)}</strong></td>
+                    <td><span class="badge badge-green">${p.forma_pgto === "PIX" ? "❖ PIX" : E.escapeHtml(p.forma_pgto)}</span></td>
+                    <td class="muted">${E.escapeHtml(p.obs || "—")}</td>
+                    <td class="col-right num text-green"><strong>${E.formatBRL(p.valor)}</strong></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </div>
+    `;
+
+    function renderDebtorsListOnly() {
+      let debtors = E.getDebtors(db);
+      if (ui.debtSearch.trim()) {
+        const q = ui.debtSearch.trim().toLowerCase();
+        debtors = debtors.filter((d) => d.cliente.toLowerCase().includes(q));
+      }
+      if (ui.debtSort === "antigo") debtors.sort((a, b) => b.diasAtraso - a.diasAtraso || b.totalDevido - a.totalDevido);
+      else if (ui.debtSort === "nome") debtors.sort((a, b) => a.cliente.localeCompare(b.cliente, "pt-BR"));
+      else debtors.sort((a, b) => b.totalDevido - a.totalDevido);
+
+      const area = document.getElementById("debtorsListArea");
+      if (!area) return;
+
+      area.innerHTML = debtors.length === 0 ? `
         <div class="card empty-state">
           <div class="empty-ico">🎉</div>
-          <h3>Nenhuma pendência em aberto!</h3>
-          <p>Todos os clientes estão em dia com as Tortinhas da Ester.</p>
+          <h3>${ui.debtSearch.trim() ? "Nenhum cliente encontrado na busca" : "Nenhuma pendência em aberto!"}</h3>
+          <p>${ui.debtSearch.trim() ? "Tente outro nome ou limpe o campo de busca." : "Todos os clientes estão em dia com as Tortinhas da Ester."}</p>
         </div>
       ` : debtors.map((d) => {
         const overdue = d.diasAtraso >= 15;
@@ -1058,18 +1121,25 @@
             </div>
 
             <div class="debtor-orders">
-              ${d.vendas.map((v) => `
-                <div class="debtor-order-row">
-                  <div>
-                    <strong>${E.formatDateBR(v.data)}</strong> — ${E.escapeHtml(v.itens_resumo || `${v.qtd_total} un.`)}
-                    ${v.status === "PARCIAL" ? `<span class="badge badge-blue">já pagou ${E.formatBRL(v.valor_pago)}</span>` : ""}
+              ${d.vendas.map((v) => {
+                const desc = E.round2(v.desconto || 0);
+                const pago = E.round2(v.valor_pago || 0);
+                return `
+                  <div class="debtor-order-row">
+                    <div>
+                      <strong>${E.formatDateBR(v.data)}</strong> — ${E.escapeHtml(v.itens_resumo || `${v.qtd_total} un.`)}
+                      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:3px;">
+                        ${desc > 0.005 ? `<span class="badge badge-green">Desconto: −${E.formatBRL(desc)}</span>` : ""}
+                        ${pago > 0.005 ? `<span class="badge badge-blue">Já pagou ${E.formatBRL(pago)} de ${E.formatBRL(v.valor_total)}</span>` : ""}
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <strong class="num">${E.formatBRL(v.saldo_devedor)}</strong>
+                      <button class="btn btn-xs btn-green" data-settle-one="${E.escapeHtml(v.id)}" data-settle-cli="${E.escapeHtml(d.cliente)}">Quitar</button>
+                    </div>
                   </div>
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <strong class="num">${E.formatBRL(v.saldo_devedor)}</strong>
-                    <button class="btn btn-xs btn-green" data-settle-one="${E.escapeHtml(v.id)}" data-settle-cli="${E.escapeHtml(d.cliente)}">Quitar</button>
-                  </div>
-                </div>
-              `).join("")}
+                `;
+              }).join("")}
             </div>
 
             <div class="debtor-actions">
@@ -1078,52 +1148,39 @@
             </div>
           </div>
         `;
-      }).join("")}
+      }).join("");
 
-      <div class="card" style="margin-top:18px;">
-        <div class="card-header"><h3>📜 Últimos Recebimentos &amp; Quitações</h3></div>
-        ${recentPayments.length === 0 ? `<div class="muted">Nenhum recebimento registrado ainda.</div>` : `
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Data</th><th>Cliente</th><th>Forma</th><th>Obs</th><th class="col-right">Valor</th></tr></thead>
-              <tbody>
-                ${recentPayments.map((p) => `
-                  <tr>
-                    <td class="num">${E.formatDateBR(p.data)} ${E.escapeHtml(p.hora || "")}</td>
-                    <td><strong>${E.escapeHtml(p.cliente)}</strong></td>
-                    <td><span class="badge badge-green">${E.escapeHtml(p.forma_pgto)}</span></td>
-                    <td class="muted">${E.escapeHtml(p.obs || "—")}</td>
-                    <td class="col-right num text-green"><strong>${E.formatBRL(p.valor)}</strong></td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
-          </div>
-        `}
-      </div>
-    `;
+      area.querySelectorAll("[data-settle-all]").forEach((btn) => {
+        btn.onclick = () => {
+          const d = E.getDebtors(db).find((x) => x.cliente === btn.dataset.settleAll);
+          if (d) openSettleModal(d, null);
+        };
+      });
+      area.querySelectorAll("[data-settle-one]").forEach((btn) => {
+        btn.onclick = () => {
+          const sale = E.activeVendas(db).find((v) => v.id === btn.dataset.settleOne);
+          if (sale) openSettleModal({ cliente: sale.cliente, totalDevido: sale.saldo_devedor, vendas: [sale] }, sale.id);
+        };
+      });
+      area.querySelectorAll("[data-wa-charge]").forEach((btn) => {
+        btn.onclick = () => {
+          const d = E.getDebtors(db).find((x) => x.cliente === btn.dataset.waCharge);
+          if (d) openWhatsAppChargeModal(d);
+        };
+      });
+    }
 
-    document.getElementById("debtSearchInp").oninput = (e) => { ui.debtSearch = e.target.value; render(); };
-    document.getElementById("debtSortSel").onchange = (e) => { ui.debtSort = e.target.value; render(); };
+    renderDebtorsListOnly();
 
-    view.querySelectorAll("[data-settle-all]").forEach((btn) => {
-      btn.onclick = () => {
-        const d = E.getDebtors(db).find((x) => x.cliente === btn.dataset.settleAll);
-        if (d) openSettleModal(d, null);
-      };
-    });
-    view.querySelectorAll("[data-settle-one]").forEach((btn) => {
-      btn.onclick = () => {
-        const sale = E.activeVendas(db).find((v) => v.id === btn.dataset.settleOne);
-        if (sale) openSettleModal({ cliente: sale.cliente, totalDevido: sale.saldo_devedor, vendas: [sale] }, sale.id);
-      };
-    });
-    view.querySelectorAll("[data-wa-charge]").forEach((btn) => {
-      btn.onclick = () => {
-        const d = E.getDebtors(db).find((x) => x.cliente === btn.dataset.waCharge);
-        if (d) openWhatsAppChargeModal(d);
-      };
-    });
+    // Update ONLY the list area on typing so the mobile keyboard NEVER closes!
+    document.getElementById("debtSearchInp").oninput = (e) => {
+      ui.debtSearch = e.target.value;
+      renderDebtorsListOnly();
+    };
+    document.getElementById("debtSortSel").onchange = (e) => {
+      ui.debtSort = e.target.value;
+      renderDebtorsListOnly();
+    };
   }
 
   // =========================================================================
@@ -1133,30 +1190,10 @@
     const months = E.getAvailableMonths(db);
     const lotes = E.activeLotes(db).sort((a, b) => (b.data_inicio || "").localeCompare(a.data_inicio || ""));
 
-    let list = E.activeVendas(db).slice();
-    if (ui.salesMonth !== "ALL") list = list.filter((v) => (v.data || "").slice(0, 7) === ui.salesMonth);
-    if (ui.salesStatus !== "ALL") list = list.filter((v) => v.status === ui.salesStatus);
-    if (ui.salesMethod !== "ALL") list = list.filter((v) => v.forma_pgto === ui.salesMethod || v.forma_pgto_quitacao === ui.salesMethod);
-    if (ui.salesLote !== "ALL") list = list.filter((v) => v.lote_id === ui.salesLote);
-    if (ui.salesSearch.trim()) {
-      const q = ui.salesSearch.trim().toLowerCase();
-      list = list.filter((v) =>
-        (v.cliente || "").toLowerCase().includes(q) ||
-        (v.itens_resumo || "").toLowerCase().includes(q) ||
-        (v.obs || "").toLowerCase().includes(q)
-      );
-    }
-    list.sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.hora || "").localeCompare(a.hora || ""));
-
-    const sumTotal = E.round2(list.reduce((s, v) => s + v.valor_total, 0));
-    const sumPago = E.round2(list.reduce((s, v) => s + v.valor_pago, 0));
-    const sumPend = E.round2(list.reduce((s, v) => s + v.saldo_devedor, 0));
-    const sumUnits = list.reduce((s, v) => s + Number(v.qtd_total || 0), 0);
-
     view.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <h2>🧾 Histórico de Vendas</h2>
+          <h2>Histórico de Vendas</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-sm" id="btnExportCsv">⬇️ Exportar CSV</button>
             <button class="btn btn-primary btn-sm" id="btnGoNewSale">+ Nova Venda</button>
@@ -1164,7 +1201,7 @@
         </div>
 
         <div class="filter-bar">
-          <input type="text" id="sSearch" placeholder="🔎 Cliente, produto ou obs..." value="${E.escapeHtml(ui.salesSearch)}" />
+          <input type="text" id="sSearch" autocomplete="off" placeholder="🔎 Cliente, produto ou obs..." value="${E.escapeHtml(ui.salesSearch)}" />
           <select id="sMonth">
             <option value="ALL">Todos os meses</option>
             ${months.map((m) => `<option value="${m}" ${ui.salesMonth === m ? "selected" : ""}>${E.formatMonthLabel(m)}</option>`).join("")}
@@ -1177,7 +1214,7 @@
           </select>
           <select id="sMethod">
             <option value="ALL">Todas formas</option>
-            <option value="PIX" ${ui.salesMethod === "PIX" ? "selected" : ""}>PIX</option>
+            <option value="PIX" ${ui.salesMethod === "PIX" ? "selected" : ""}>❖ PIX</option>
             <option value="DINHEIRO" ${ui.salesMethod === "DINHEIRO" ? "selected" : ""}>Dinheiro</option>
             <option value="CARTAO" ${ui.salesMethod === "CARTAO" ? "selected" : ""}>Cartão</option>
             <option value="PENDENTE" ${ui.salesMethod === "PENDENTE" ? "selected" : ""}>Pendente</option>
@@ -1190,6 +1227,49 @@
           ` : ""}
         </div>
 
+        <div class="date-range-inline" style="margin-bottom:14px;">
+          <label>De <input type="date" id="sDateFrom" value="${E.escapeHtml(ui.salesDateFrom)}" /></label>
+          <label>Até <input type="date" id="sDateTo" value="${E.escapeHtml(ui.salesDateTo)}" /></label>
+          <button type="button" class="btn btn-xs btn-ghost ${ui.salesDateFrom || ui.salesDateTo ? "" : "hidden"}" id="btnClearSalesDates">Limpar datas</button>
+        </div>
+
+        <div id="salesResultsArea"></div>
+      </div>
+    `;
+
+    let lastFilteredSales = [];
+
+    function renderSalesResultsOnly() {
+      let list = E.activeVendas(db).slice();
+      if (ui.salesMonth !== "ALL") list = list.filter((v) => (v.data || "").slice(0, 7) === ui.salesMonth);
+      if (ui.salesDateFrom) list = list.filter((v) => v.data && v.data >= ui.salesDateFrom);
+      if (ui.salesDateTo) list = list.filter((v) => v.data && v.data <= ui.salesDateTo);
+      if (ui.salesStatus !== "ALL") list = list.filter((v) => v.status === ui.salesStatus);
+      if (ui.salesMethod !== "ALL") list = list.filter((v) => v.forma_pgto === ui.salesMethod || v.forma_pgto_quitacao === ui.salesMethod);
+      if (ui.salesLote !== "ALL") list = list.filter((v) => v.lote_id === ui.salesLote);
+      if (ui.salesSearch.trim()) {
+        const q = ui.salesSearch.trim().toLowerCase();
+        list = list.filter((v) =>
+          (v.cliente || "").toLowerCase().includes(q) ||
+          (v.itens_resumo || "").toLowerCase().includes(q) ||
+          (v.obs || "").toLowerCase().includes(q)
+        );
+      }
+      list.sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.hora || "").localeCompare(a.hora || ""));
+      lastFilteredSales = list;
+
+      const sumTotal = E.round2(list.reduce((s, v) => s + v.valor_total, 0));
+      const sumPago = E.round2(list.reduce((s, v) => s + v.valor_pago, 0));
+      const sumPend = E.round2(list.reduce((s, v) => s + v.saldo_devedor, 0));
+      const sumUnits = list.reduce((s, v) => s + Number(v.qtd_total || 0), 0);
+
+      const clearBtn = document.getElementById("btnClearSalesDates");
+      if (clearBtn) clearBtn.classList.toggle("hidden", !(ui.salesDateFrom || ui.salesDateTo));
+
+      const area = document.getElementById("salesResultsArea");
+      if (!area) return;
+
+      area.innerHTML = `
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <span class="badge badge-muted">${list.length} ${list.length === 1 ? "pedido" : "pedidos"} (${sumUnits} un.)</span>
           <span class="badge badge-blue">Faturado: ${E.formatBRL(sumTotal)}</span>
@@ -1199,7 +1279,6 @@
 
         ${list.length === 0 ? `
           <div class="empty-state">
-            <div class="empty-ico">🧾</div>
             <h3>Nenhuma venda encontrada</h3>
             <p>Ajuste os filtros ou registre uma nova venda na aba Vender.</p>
           </div>
@@ -1221,24 +1300,55 @@
               </tbody>
             </table>
           </div>
-          ${list.length > 200 ? `<div class="muted" style="text-align:center;padding-top:10px;font-size:0.82rem;">Exibindo os 200 pedidos mais recentes de ${list.length}. Use o filtro de mês para ver períodos antigos.</div>` : ""}
+          ${list.length > 200 ? `<div class="muted" style="text-align:center;padding-top:10px;font-size:0.82rem;">Exibindo os 200 pedidos mais recentes de ${list.length}. Use o filtro de datas ou mês para ver períodos antigos.</div>` : ""}
         `}
-      </div>
-    `;
+      `;
 
-    document.getElementById("sSearch").oninput = (e) => { ui.salesSearch = e.target.value; render(); };
-    document.getElementById("sMonth").onchange = (e) => { ui.salesMonth = e.target.value; render(); };
-    document.getElementById("sStatus").onchange = (e) => { ui.salesStatus = e.target.value; render(); };
-    document.getElementById("sMethod").onchange = (e) => { ui.salesMethod = e.target.value; render(); };
+      bindSaleRowActions(area);
+    }
+
+    renderSalesResultsOnly();
+
+    // Partial update on typing so mobile keyboard NEVER closes!
+    document.getElementById("sSearch").oninput = (e) => {
+      ui.salesSearch = e.target.value;
+      renderSalesResultsOnly();
+    };
+    document.getElementById("sMonth").onchange = (e) => {
+      ui.salesMonth = e.target.value;
+      renderSalesResultsOnly();
+    };
+    document.getElementById("sDateFrom").onchange = (e) => {
+      ui.salesDateFrom = e.target.value;
+      renderSalesResultsOnly();
+    };
+    document.getElementById("sDateTo").onchange = (e) => {
+      ui.salesDateTo = e.target.value;
+      renderSalesResultsOnly();
+    };
+    document.getElementById("btnClearSalesDates").onclick = () => {
+      ui.salesDateFrom = "";
+      ui.salesDateTo = "";
+      document.getElementById("sDateFrom").value = "";
+      document.getElementById("sDateTo").value = "";
+      renderSalesResultsOnly();
+    };
+    document.getElementById("sStatus").onchange = (e) => {
+      ui.salesStatus = e.target.value;
+      renderSalesResultsOnly();
+    };
+    document.getElementById("sMethod").onchange = (e) => {
+      ui.salesMethod = e.target.value;
+      renderSalesResultsOnly();
+    };
     const sl = document.getElementById("sLote");
-    if (sl) sl.onchange = (e) => { ui.salesLote = e.target.value; render(); };
+    if (sl) sl.onchange = (e) => { ui.salesLote = e.target.value; renderSalesResultsOnly(); };
     document.getElementById("btnGoNewSale").onclick = () => switchTab("vender");
     document.getElementById("btnExportCsv").onclick = () => {
-      const csv = E.exportSalesCsv(list);
+      const csv = E.exportSalesCsv(lastFilteredSales);
       downloadFile(csv, `tortinhas_vendas_${E.todayISO()}.csv`, "text/csv;charset=utf-8;");
       toast("CSV exportado com sucesso!", "success");
     };
-    bindSaleRowActions(view);
   }
 
   // =========================================================================
@@ -1275,7 +1385,8 @@
                 <strong style="font-size:1.05rem;margin-left:6px;">${E.escapeHtml(activeMetrics.lote.nome)}</strong>
                 <div class="muted" style="font-size:0.78rem;">Início: ${E.formatDateBR(activeMetrics.lote.data_inicio)} ${activeMetrics.lote.obs ? `• ${E.escapeHtml(activeMetrics.lote.obs)}` : ""}</div>
               </div>
-              <div style="display:flex;gap:6px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-xs btn-whatsapp" id="btnLoteBroadcastStock">📣 Divulgar Estoque</button>
                 <button class="btn btn-xs" data-edit-lote="${E.escapeHtml(activeMetrics.lote.id)}">✏️ Editar Estoque</button>
                 <button class="btn btn-xs" data-close-lote="${E.escapeHtml(activeMetrics.lote.id)}">✓ Encerrar Lote</button>
               </div>
@@ -1414,6 +1525,8 @@
     `;
 
     document.getElementById("btnNewLote").onclick = () => openLoteModal(null);
+    const btnLtBroad = document.getElementById("btnLoteBroadcastStock");
+    if (btnLtBroad) btnLtBroad.onclick = () => openStockBroadcastModal("geral");
     document.getElementById("btnNewExpense").onclick = () => openExpenseModal(null);
     document.getElementById("expMonthSel").onchange = (e) => { ui.expenseMonth = e.target.value; render(); };
 
@@ -1493,7 +1606,7 @@
         <button class="chip ${ui.configSub === "google" ? "active" : ""}" data-csub="google">☁️ Google Sheets &amp; Drive</button>
         <button class="chip ${ui.configSub === "produtos" ? "active" : ""}" data-csub="produtos">🥧 Cardápio (${products.length})</button>
         <button class="chip ${ui.configSub === "clientes" ? "active" : ""}" data-csub="clientes">👥 Clientes (${customers.length})</button>
-        <button class="chip ${ui.configSub === "pix" ? "active" : ""}" data-csub="pix">⚡ PIX, WhatsApp &amp; Metas</button>
+        <button class="chip ${ui.configSub === "pix" ? "active" : ""}" data-csub="pix">❖ PIX, WhatsApp &amp; Metas</button>
       </div>
 
       ${ui.configSub === "google" ? `
@@ -1630,7 +1743,7 @@
 
       ${ui.configSub === "pix" ? `
         <div class="card">
-          <div class="card-header"><h2>⚡ Chave PIX, WhatsApp &amp; Metas</h2></div>
+          <div class="card-header"><h2>❖ Chave PIX, WhatsApp &amp; Metas</h2></div>
           <div class="form-row">
             <div class="form-group">
               <label>Chave PIX da Ester</label>
@@ -1772,13 +1885,41 @@
   // MODALS
   // =========================================================================
   function openSettleModal(debtor, specificSaleId = null) {
+    const openSales = (debtor.vendas || []).slice().sort((a, b) => (a.data || "").localeCompare(b.data || ""));
     openModal({
       title: `✓ Receber de ${debtor.cliente}`,
       bodyHtml: `
-        <div style="background:var(--surface-alt);padding:12px;border-radius:11px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">
-          <span>Saldo em aberto${specificSaleId ? " deste pedido" : ""}:</span>
+        <div style="background:var(--surface-alt);padding:12px;border-radius:11px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
+          <span>Saldo em aberto${specificSaleId ? " deste pedido" : ` (${openSales.length} ${openSales.length === 1 ? "pedido" : "pedidos"})`}:</span>
           <strong class="num text-amber" style="font-size:1.15rem;">${E.formatBRL(debtor.totalDevido)}</strong>
         </div>
+
+        ${openSales.length > 0 ? `
+          <div class="settle-orders-box">
+            <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--text-muted);margin-bottom:6px;">Detalhes dos pedidos em aberto</div>
+            ${openSales.map((v) => {
+              const desc = E.round2(v.desconto || 0);
+              const pago = E.round2(v.valor_pago || 0);
+              return `
+                <div class="settle-order-item">
+                  <div class="settle-order-top">
+                    <span><strong>${E.formatDateBR(v.data)}</strong>${v.hora ? ` <span class="muted">${E.escapeHtml(v.hora)}</span>` : ""}</span>
+                    <strong class="num text-amber">${E.formatBRL(v.saldo_devedor)}</strong>
+                  </div>
+                  <div style="margin-top:2px;">${E.escapeHtml(v.itens_resumo || `${v.qtd_total} un.`)}</div>
+                  ${(desc > 0.005 || pago > 0.005 || v.obs) ? `
+                    <div class="settle-order-badges">
+                      ${desc > 0.005 ? `<span class="badge badge-green">Desconto: −${E.formatBRL(desc)}</span>` : ""}
+                      ${pago > 0.005 ? `<span class="badge badge-blue">Já pago: ${E.formatBRL(pago)} de ${E.formatBRL(v.valor_total)}</span>` : ""}
+                      ${v.obs ? `<span class="badge badge-muted">${E.escapeHtml(v.obs)}</span>` : ""}
+                    </div>
+                  ` : ""}
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : ""}
+
         <div class="form-row">
           <div class="form-group">
             <label>Valor recebido (R$)</label>
@@ -1792,7 +1933,7 @@
         <div class="form-group">
           <label>Forma de pagamento</label>
           <select id="mPayMethod">
-            <option value="PIX">⚡ PIX</option>
+            <option value="PIX">❖ PIX</option>
             <option value="DINHEIRO">💵 Dinheiro</option>
             <option value="CARTAO">💳 Cartão</option>
           </select>
@@ -2105,7 +2246,7 @@
                 ${E.EXPENSE_CATEGORIES.map((c) => `<option value="${c.id}" ${d.categoria === c.id ? "selected" : ""}>${c.emoji} ${c.label}</option>`).join("")}
               </select>
               <select data-dexp-field="forma_pgto" data-idx="${idx}">
-                <option value="PIX" ${d.forma_pgto === "PIX" ? "selected" : ""}>⚡ PIX</option>
+                <option value="PIX" ${d.forma_pgto === "PIX" ? "selected" : ""}>❖ PIX</option>
                 <option value="DINHEIRO" ${d.forma_pgto === "DINHEIRO" ? "selected" : ""}>💵 Dinheiro</option>
                 <option value="CARTAO" ${d.forma_pgto === "CARTAO" ? "selected" : ""}>💳 Cartão</option>
               </select>
@@ -2275,7 +2416,7 @@
           <div class="form-group">
             <label>Forma de Pagamento</label>
             <select id="exMethod">
-              <option value="PIX" ${(existing ? existing.forma_pgto : "PIX") === "PIX" ? "selected" : ""}>⚡ PIX</option>
+              <option value="PIX" ${(existing ? existing.forma_pgto : "PIX") === "PIX" ? "selected" : ""}>❖ PIX</option>
               <option value="DINHEIRO" ${(existing && existing.forma_pgto === "DINHEIRO") ? "selected" : ""}>💵 Dinheiro</option>
               <option value="CARTAO" ${(existing && existing.forma_pgto === "CARTAO") ? "selected" : ""}>💳 Cartão</option>
             </select>
@@ -2706,6 +2847,147 @@
       closeModal();
       toast("Erro ao ler abas antigas: " + err.message, "error", 6000);
     }
+  }
+
+  function openStockBroadcastModal(initialTab = "geral") {
+    let tab = initialTab;
+    let includeQty = true;
+
+    function renderBroadcast() {
+      const { lote, items } = E.getAvailableStockItems(db);
+      const generalMsg = E.buildStockBroadcastMessage(db, { includeQty });
+      const vips = E.getVipStockSuggestions(db, 12);
+
+      openModal({
+        title: "📣 Divulgar Estoque no WhatsApp",
+        bodyHtml: `
+          <div class="chips-row" style="margin-top:0;margin-bottom:12px;">
+            <button type="button" class="chip ${tab === "geral" ? "active" : ""}" id="sbTabGeral">📢 Lista Geral</button>
+            <button type="button" class="chip ${tab === "vip" ? "active" : ""}" id="sbTabVip">🌟 Abordagem VIP (${vips.length})</button>
+          </div>
+
+          ${!lote ? `
+            <div class="empty-state" style="padding:18px;">
+              <h3>Nenhum lote semanal ativo</h3>
+              <p>Abra um Lote Semanal informando o que você trouxe hoje para gerar automaticamente a lista disponível e as sugestões VIP!</p>
+              <button class="btn btn-primary btn-sm" id="sbOpenNewLote">+ Abrir Lote Agora</button>
+            </div>
+          ` : (tab === "geral" ? `
+            <div style="margin-bottom:10px;">
+              <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">
+                DISPONÍVEL AGORA EM "${E.escapeHtml(lote.nome.toUpperCase())}"
+              </div>
+              ${items.length === 0
+                ? `<span class="badge badge-red">Estoque esgotado neste lote!</span>`
+                : `<div style="display:flex;flex-wrap:wrap;gap:6px;">${items.map((it) => `<span class="stock-pill ${it.disponivel <= 3 ? "low" : ""}">${renderProdThumb(it.produto_id, it.nome, it.emoji, true)} ${E.escapeHtml(it.nome)}: <strong>${it.disponivel}</strong> (${E.formatBRL(it.preco_venda)})</span>`).join("")}</div>`
+              }
+            </div>
+
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;margin-bottom:10px;cursor:pointer;">
+              <input type="checkbox" id="sbIncludeQty" ${includeQty ? "checked" : ""} style="width:auto;" />
+              Mostrar quantidades restantes no texto (ex: "últimas 3 un.!")
+            </label>
+
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Texto pronto para grupos, lista de transmissão ou Status</label>
+              <textarea id="sbGeneralText" rows="9">${E.escapeHtml(generalMsg)}</textarea>
+            </div>
+          ` : `
+            <p class="muted" style="font-size:0.82rem;margin-top:0;margin-bottom:10px;">
+              Baseado no histórico dos <strong>maiores consumidores</strong> e no que ainda tem disponível hoje. Se o favorito acabou, o sistema sugere outro sabor da mesma categoria (Doce/Salgado)!
+            </p>
+            ${vips.length === 0 ? `
+              <div class="empty-state" style="padding:18px;">Ainda não há histórico de vendas suficiente para identificar os maiores consumidores.</div>
+            ` : vips.map((v, i) => {
+              const badgeCls = v.matchType === "favorite" ? "badge-green" : (v.matchType === "category" ? "badge-blue" : "badge-muted");
+              return `
+                <div class="vip-card">
+                  <div class="vip-card-head">
+                    <div>
+                      <strong>🌟 #${i + 1} ${E.escapeHtml(v.cliente)}</strong>
+                      <div class="muted" style="font-size:0.75rem;">${v.pedidos} pedidos (${E.formatBRL(v.totalGasto)}) • Ama: <strong>${E.escapeHtml(v.favProdName)}</strong> (${E.escapeHtml(v.favCat)})</div>
+                    </div>
+                    <span class="badge ${badgeCls}">${E.escapeHtml(v.badgeText)}</span>
+                  </div>
+                  <textarea data-vip-txt="${i}">${E.escapeHtml(v.message)}</textarea>
+                  <div style="display:flex;gap:6px;justify-content:flex-end;">
+                    <button type="button" class="btn btn-xs" data-vip-copy="${i}">📋 Copiar</button>
+                    <button type="button" class="btn btn-xs btn-whatsapp" data-vip-wa="${i}">💬 Enviar WhatsApp</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          `)}
+        `,
+        footerHtml: tab === "geral" && lote ? `
+          <button class="btn" id="mCancel">Fechar</button>
+          <button class="btn" id="sbCopyGeneral">📋 Copiar Texto</button>
+          <button class="btn btn-whatsapp" id="sbSendGeneral">💬 Abrir no WhatsApp</button>
+        ` : `<button class="btn" id="mCancel">Fechar</button>`,
+        onOpen: () => {
+          document.getElementById("mCancel").onclick = closeModal;
+          document.getElementById("sbTabGeral").onclick = () => { tab = "geral"; renderBroadcast(); };
+          document.getElementById("sbTabVip").onclick = () => { tab = "vip"; renderBroadcast(); };
+
+          const openNew = document.getElementById("sbOpenNewLote");
+          if (openNew) openNew.onclick = () => { closeModal(); openLoteModal(null); };
+
+          const chkQty = document.getElementById("sbIncludeQty");
+          if (chkQty) chkQty.onchange = () => { includeQty = chkQty.checked; renderBroadcast(); };
+
+          const btnCopyGen = document.getElementById("sbCopyGeneral");
+          if (btnCopyGen) {
+            btnCopyGen.onclick = async () => {
+              const txt = document.getElementById("sbGeneralText").value;
+              try {
+                await navigator.clipboard.writeText(txt);
+                toast("Lista copiada!", "success");
+              } catch {
+                toast("Selecione e copie o texto acima.", "warn");
+              }
+            };
+          }
+
+          const btnSendGen = document.getElementById("sbSendGeneral");
+          if (btnSendGen) {
+            btnSendGen.onclick = () => {
+              const txt = document.getElementById("sbGeneralText").value;
+              window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+            };
+          }
+
+          document.querySelectorAll("[data-vip-copy]").forEach((btn) => {
+            btn.onclick = async () => {
+              const idx = btn.dataset.vipCopy;
+              const ta = document.querySelector(`[data-vip-txt="${idx}"]`);
+              if (!ta) return;
+              try {
+                await navigator.clipboard.writeText(ta.value);
+                toast(`Mensagem para ${vips[idx].cliente} copiada!`, "success");
+              } catch {
+                toast("Selecione e copie o texto manualmente.", "warn");
+              }
+            };
+          });
+
+          document.querySelectorAll("[data-vip-wa]").forEach((btn) => {
+            btn.onclick = () => {
+              const idx = Number(btn.dataset.vipWa);
+              const ta = document.querySelector(`[data-vip-txt="${idx}"]`);
+              if (!ta || !vips[idx]) return;
+              let phone = String(vips[idx].whatsapp || "").replace(/\D/g, "");
+              if (phone && phone.length <= 11 && !phone.startsWith("55")) phone = "55" + phone;
+              const url = phone
+                ? `https://wa.me/${phone}?text=${encodeURIComponent(ta.value)}`
+                : `https://wa.me/?text=${encodeURIComponent(ta.value)}`;
+              window.open(url, "_blank", "noopener");
+            };
+          });
+        }
+      });
+    }
+
+    renderBroadcast();
   }
 
   function openDailyReportModal(initialDate) {
