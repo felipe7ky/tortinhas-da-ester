@@ -116,7 +116,7 @@ const TortinhasEngine = (() => {
     meta_semanal: "300",
     meta_mensal: "1200",
     lote_ativo_id: "",
-    mensagem_cobranca: "Oi {cliente}! Tudo bem? 😊\nPassando só para enviar o resuminho das *Tortinhas da Ester* em aberto:\n\n{detalhes}\n*Total em aberto: {valor}*\n\n❖ Chave PIX: {pix}\n({nome_pix})\n\nQualquer dúvida estou por aqui! Obrigada 💛"
+    mensagem_cobranca: "Oi {cliente}! Tudo bem? 😊\nPassando só para enviar o resuminho das *Tortinhas da Ester* em aberto:\n\n{detalhes}\n*Total em aberto: {valor}*\n\n❖ Chave PIX: {pix}\n({nome_pix})\n\nQualquer dúvida estou por aqui! Obrigada 💚"
   };
 
   function createEmptyDb() {
@@ -1021,10 +1021,10 @@ const TortinhasEngine = (() => {
   function buildStockBroadcastMessage(db, { includeQty = true } = {}) {
     const { lote, items } = getAvailableStockItems(db);
     if (!lote) {
-      return "Oi pessoal! 😊 Passando para avisar das delícias *Caseirinhos Efelix* disponíveis hoje! Me chama aqui para garantir o seu 💛";
+      return "Oi pessoal! 😊 Passando para avisar das delícias *Caseirinhos Efelix* disponíveis hoje! Me chama aqui para garantir o seu 💚";
     }
     if (items.length === 0) {
-      return "Oi pessoal! 😊 Todas as unidades deste lote já esgotaram hoje! Em breve trago fornada nova dos *Caseirinhos Efelix* 💛";
+      return "Oi pessoal! 😊 Todas as unidades deste lote já esgotaram hoje! Em breve trago fornada nova dos *Caseirinhos Efelix* 💚";
     }
 
     const doces = items.filter((i) => i.categoria === "Doce");
@@ -1061,7 +1061,7 @@ const TortinhasEngine = (() => {
       lines.push(``);
     }
 
-    lines.push(`Quem quiser garantir o seu, é só me responder aqui antes que acabe! 💛`);
+    lines.push(`Quem quiser garantir o seu, é só me responder aqui antes que acabe! 💚`);
     return lines.join("\n");
   }
 
@@ -1130,7 +1130,7 @@ const TortinhasEngine = (() => {
 
       if (availItems.length === 0) {
         matchType = "none";
-        message = `Oi ${firstName}! Tudo bem? 😊 Passando só pra avisar que a fornada de hoje acabou, mas na próxima já reservo o seu favorito! 💛`;
+        message = `Oi ${firstName}! Tudo bem? 😊 Passando só pra avisar que a fornada de hoje acabou, mas na próxima já reservo o seu favorito! 💚`;
       } else if (exactMatch) {
         matchType = "favorite";
         highlightItem = exactMatch;
@@ -1140,7 +1140,7 @@ const TortinhasEngine = (() => {
           `Oi ${firstName}! Tudo bem? 😊\n` +
           `Lembrei de você porque ainda tenho *${exactMatch.nome}* fresquinha disponível hoje (${formatBRL(exactMatch.preco_venda)} — restam ${exactMatch.disponivel} un.)!\n` +
           (extras ? `Também temos: ${extras}.\n` : "") +
-          `Quer que eu já deixe separadinho pra você? 💛`;
+          `Quer que eu já deixe separadinho pra você? 💚`;
       } else if (sameCatMatches.length > 0) {
         matchType = "category";
         highlightItem = sameCatMatches[0];
@@ -1151,7 +1151,7 @@ const TortinhasEngine = (() => {
           `Oi ${firstName}! Tudo bem? 😊\n` +
           `Hoje ${favProd ? `a *${favProd.nome}* acabou` : "o seu favorito acabou"}, mas como sei que você adora um ${catAdj}, ainda tenho essas opções maravilhosas disponíveis:\n\n` +
           `${listSame}\n\n` +
-          `Quer que eu separe pra você experimentar? 💛`;
+          `Quer que eu separe pra você experimentar? 💚`;
       } else {
         matchType = "other";
         highlightItem = availItems[0];
@@ -1160,7 +1160,7 @@ const TortinhasEngine = (() => {
         message =
           `Oi ${firstName}! Tudo bem? 😊\n` +
           `Ainda tenho algumas delícias disponíveis hoje:\n\n${listAll}\n\n` +
-          `Quer que eu deixe algum separado pra você? 💛`;
+          `Quer que eu deixe algum separado pra você? 💚`;
       }
 
       return {
