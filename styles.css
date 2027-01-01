@@ -141,9 +141,13 @@ body {
 }
 
 .brand-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid var(--border-strong);
+  padding: 2px;
+  object-fit: cover;
   box-shadow: var(--shadow);
   flex-shrink: 0;
 }
@@ -703,6 +707,82 @@ body {
   display: block;
   font-size: 0.96rem;
   margin-top: 1px;
+}
+
+/* Date Range Inline Controls */
+.date-range-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.date-range-inline label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.date-range-inline input[type="date"] {
+  width: auto;
+  padding: 6px 9px;
+  font-size: 0.82rem;
+}
+
+/* Settle Modal Open Orders Detail Box */
+.settle-orders-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.settle-order-item {
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-top: 6px;
+  font-size: 0.82rem;
+}
+.settle-order-item:first-child { margin-top: 0; }
+.settle-order-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.settle-order-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+/* Stock Broadcast & VIP Cards */
+.vip-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 11px 12px;
+  margin-bottom: 10px;
+}
+.vip-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.vip-card textarea {
+  font-size: 0.82rem;
+  min-height: 78px;
+  margin: 6px 0 8px;
+  background: var(--surface);
 }
 @media (max-width: 520px) {
   .lote-prod-grid { grid-template-columns: 1fr; }
