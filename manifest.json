@@ -1,17 +1,17 @@
 {
-  "name": "Tortinhas da Ester — Controle de Vendas",
-  "short_name": "Tortinhas",
+  "name": "Tortinhas da Ester — Gestão Efélix",
+  "short_name": "Efélix",
   "description": "Sistema profissional de controle de vendas, estoque semanal, gastos, lucros e fiado integrado ao Google Sheets e Drive.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f7f2",
+  "background_color": "#f7f8f4",
   "theme_color": "#556b2f",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "img/logo.png",
+      "sizes": "256x256",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
