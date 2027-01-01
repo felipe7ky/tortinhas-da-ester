@@ -1021,10 +1021,10 @@ const TortinhasEngine = (() => {
   function buildStockBroadcastMessage(db, { includeQty = true } = {}) {
     const { lote, items } = getAvailableStockItems(db);
     if (!lote) {
-      return "Oi pessoal! 😊 Passando para avisar das delícias *Caseirinhos Efélix* disponíveis hoje! Me chama aqui para garantir o seu 💛";
+      return "Oi pessoal! 😊 Passando para avisar das delícias *Caseirinhos Efelix* disponíveis hoje! Me chama aqui para garantir o seu 💛";
     }
     if (items.length === 0) {
-      return "Oi pessoal! 😊 Todas as unidades deste lote já esgotaram hoje! Em breve trago fornada nova dos *Caseirinhos Efélix* 💛";
+      return "Oi pessoal! 😊 Todas as unidades deste lote já esgotaram hoje! Em breve trago fornada nova dos *Caseirinhos Efelix* 💛";
     }
 
     const doces = items.filter((i) => i.categoria === "Doce");
@@ -1041,7 +1041,7 @@ const TortinhasEngine = (() => {
 
     const lines = [
       `Oi pessoal! Tudo bem? 😊`,
-      `Ainda temos delícias fresquinhas dos *Caseirinhos Efélix* disponíveis hoje:`,
+      `Ainda temos delícias fresquinhas dos *Caseirinhos Efelix* disponíveis hoje:`,
       ``
     ];
 
